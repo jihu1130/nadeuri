@@ -4,6 +4,7 @@ import com.example.nadeuri.gathering.domain.Gathering;
 import com.example.nadeuri.gathering.dto.ParticipantView;
 import com.example.nadeuri.gathering.repository.ParticipantRepository;
 import com.example.nadeuri.global.util.Times;
+import com.example.nadeuri.notification.service.NotificationService;
 import com.example.nadeuri.review.domain.GatheringReview;
 import com.example.nadeuri.review.domain.MeetAgain;
 import com.example.nadeuri.review.dto.Reputation;
@@ -39,6 +40,7 @@ public class ReviewService {
     private final MeetAgainRepository meetAgain;
     private final ParticipantRepository participants;
     private final UserRepository users;
+    private final NotificationService notifications;
 
     /** 후기를 남길 수 있는 마지막 시각 */
     public static LocalDateTime writeUntil(Gathering g) {
@@ -105,13 +107,16 @@ public class ReviewService {
             return false;
         }
         reviews.save(new GatheringReview(g.getId(), userId, req.rating(), req.cleanContent()));
+        notifications.reviewed(g, participants.findHostId(g.getId()).orElse(null), userId, req.rating());
         return true;
     }
 
     /** 내 후기 지우기 (기간과 상관없이 언제든) */
     @Transactional
     public boolean deleteMine(Gathering g, Long userId) {
-        return reviews.deleteMine(g.getId(), userId) > 0;
+        boolean deleted = reviews.deleteMine(g.getId(), userId) > 0;
+        if (deleted) notifications.reviewDeleted(g, userId);
+        return deleted;
     }
 
     /**

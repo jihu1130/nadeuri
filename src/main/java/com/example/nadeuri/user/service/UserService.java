@@ -1,6 +1,7 @@
 package com.example.nadeuri.user.service;
 
 import com.example.nadeuri.gathering.service.GatheringService;
+import com.example.nadeuri.notification.service.NotificationService;
 import com.example.nadeuri.review.service.ReviewService;
 import com.example.nadeuri.user.domain.User;
 import com.example.nadeuri.user.domain.Visibility;
@@ -28,6 +29,7 @@ public class UserService {
     private final ProfileImageStorage profileImageStorage;
     private final RememberMeTokenStore rememberMeTokens;
     private final ReviewService reviewService;
+    private final NotificationService notificationService;
 
     /** 소셜 로그인(카카오, 구글) 성공 시: 처음이면 가입, 이미 있으면 프로필만 갱신 */
     @Transactional
@@ -79,6 +81,7 @@ public class UserService {
         }
         gatheringService.removeAllFor(userId);
         reviewService.removeAllFor(userId);   // 남의 모임에 쓴 후기, 보내고 받은 "또 만나요"
+        notificationService.removeAllFor(userId);
         rememberMeTokens.removeAll(userId);
         repository.delete(user);
         profileImageStorage.deleteIfOwned(user.getProfileImageUrl());

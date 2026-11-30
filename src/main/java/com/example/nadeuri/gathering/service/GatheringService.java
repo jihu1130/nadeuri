@@ -12,6 +12,7 @@ import com.example.nadeuri.gathering.exception.NotHostException;
 import com.example.nadeuri.gathering.repository.GatheringRepository;
 import com.example.nadeuri.gathering.repository.ParticipantRepository;
 import com.example.nadeuri.global.util.Times;
+import com.example.nadeuri.notification.service.NotificationService;
 import com.example.nadeuri.review.service.ReviewService;
 import com.example.nadeuri.user.domain.User;
 import com.example.nadeuri.user.repository.UserRepository;
@@ -19,6 +20,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -41,6 +45,7 @@ public class GatheringService {
     private final ParticipantRepository participantRepository;
     private final ChatMessageRepository chatMessageRepository;
     private final ReviewService reviewService;
+    private final NotificationService notificationService;
 
     public List<Gathering> findNearby(double lat, double lng, double radiusMeters) {
         if (lat < -90 || lat > 90 || lng < -180 || lng > 180) {
@@ -145,6 +150,7 @@ public class GatheringService {
             throw new IllegalStateException("모집 인원이 가득 찼습니다.");
         }
         participantRepository.saveAndFlush(new Participant(id, userId, false, chatMessageRepository.findLastId(id)));
+        notificationService.joined(g, participantRepository.findHostId(id).orElse(null), userId);
     }
 
     /** 참여자 목록 (주최자 먼저) */
@@ -177,6 +183,7 @@ public class GatheringService {
             throw new IllegalStateException("이미 참여를 취소했어요.");
         }
         repository.decrementIfAbove1(id);
+        notificationService.left(g, participantRepository.findHostId(id).orElse(null), userId);
     }
 
     /** 모임 행을 쓰기 잠금으로 읽는다. 없으면 404 */
@@ -200,15 +207,19 @@ public class GatheringService {
         if (!g.isEndedAt(Times.now()) && participantRepository.countByGatheringId(id) > 1) {
             throw new IllegalStateException("다른 참여자가 있어서 모임을 삭제할 수 없어요. 모임장을 다른 참여자에게 넘겨 주세요.");
         }
-        deleteWithRecords(g);
+        deleteWithRecords(g, userId);
     }
 
-    private void deleteWithRecords(Gathering g) {
+    private void deleteWithRecords(Gathering g, Long hostId) {
+        // 끝나기 전에 없어지면 참여자에게 알린다 (탈퇴로 지워지는 경우). 참여 기록을 지우기 전에 받을 사람을 찾는다
+        List<Long> toNotify = g.isEndedAt(Times.now()) ? List.of()
+                : participantRepository.findUserIdsByGatheringId(g.getId());
         chatMessageRepository.deleteRevisionsByGatheringId(g.getId());
         chatMessageRepository.deleteMentionsByGatheringId(g.getId());
         chatMessageRepository.deleteAllByGatheringId(g.getId());
         reviewService.removeForGathering(g.getId()); // 후기·"또 만나요"
         participantRepository.deleteAllByGatheringId(g.getId());
+        notificationService.gatheringDeleted(g, toNotify, hostId);
         repository.delete(g);
     }
 
@@ -254,6 +265,7 @@ public class GatheringService {
         if (participantRepository.promoteMember(id, to.getId()) == 0) {
             throw new IllegalStateException("이 모임에 참여한 사람에게만 모임장을 넘길 수 있어요.");
         }
+        notificationService.hostTransferred(g, to.getId(), userId);
     }
 
     /**
@@ -278,13 +290,40 @@ public class GatheringService {
      */
     @Transactional
     public void update(Long id, Long userId, GatheringCreateRequest req) {
-        getForEdit(id, userId);
+        Gathering before = getForEdit(id, userId);
+        String changes = describeChanges(before, req);   // UPDATE하기 전 값과 비교해 둔다
         int updated = repository.updateIfFits(id, req.title(), req.description(), req.tag(), req.placeName(),
                 req.latitude(), req.longitude(), req.startAt(), req.endAt(), req.maxPeople(), req.isFlashOn());
         if (updated == 0) {
             throw new IllegalArgumentException(
                     "지금 참여한 사람이 " + get(id).getCurrentPeople() + "명이라 정원을 그보다 적게 줄일 수 없어요.");
         }
+        if (changes != null) {
+            notificationService.updated(get(id), participantRepository.findUserIdsByGatheringId(id), userId, changes);
+        }
+    }
+
+    private static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("M월 d일 HH:mm");
+
+    /** 참여자가 알아야 할 변경(시간·장소)만 글로. 없으면 null */
+    private static String describeChanges(Gathering g, GatheringCreateRequest req) {
+        List<String> changes = new ArrayList<>();
+        LocalDateTime start = req.startAt(), end = req.endAt();
+        if (!g.getStartAt().isEqual(start)) {
+            changes.add("시작 " + g.getStartAt().format(WHEN) + " → " + start.format(WHEN));
+        } else if (!g.getEndAt().isEqual(end)) {
+            changes.add("끝 " + g.getEndAt().format(WHEN) + " → " + end.format(WHEN));
+        }
+        if (!g.getPlaceName().equals(req.placeName())) {
+            changes.add("장소 " + shorten(g.getPlaceName()) + " → " + shorten(req.placeName()));
+        } else if (Math.abs(g.getLatitude() - req.latitude()) > 1e-6 || Math.abs(g.getLongitude() - req.longitude()) > 1e-6) {
+            changes.add("지도 위치가 바뀜");
+        }
+        return changes.isEmpty() ? null : String.join(" · ", changes);
+    }
+
+    private static String shorten(String s) {
+        return s.length() <= 60 ? s : s.substring(0, 59) + "…";
     }
 
     /**
@@ -295,11 +334,14 @@ public class GatheringService {
     @Transactional
     public void removeAllFor(Long userId) {
         for (Gathering g : hostedBy(userId)) {
-            deleteWithRecords(getLocked(g.getId()));
+            deleteWithRecords(getLocked(g.getId()), userId);
         }
         for (Gathering g : joinedBy(userId)) {
             if (participantRepository.deleteMember(g.getId(), userId) > 0) {
                 repository.decrementIfAbove1(g.getId());
+                if (!g.isEndedAt(Times.now())) {
+                    notificationService.left(g, participantRepository.findHostId(g.getId()).orElse(null), userId);
+                }
             }
         }
     }

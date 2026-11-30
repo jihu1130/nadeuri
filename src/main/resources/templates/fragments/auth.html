@@ -16,12 +16,30 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9.5a6 6 0 1 1 12 0c0 5 2 6.5 2 6.5H4s2-1.5 2-6.5Z"/><path d="M10 19.5a2.2 2.2 0 0 0 4 0"/></svg>
         <span class="unread-badge notify-total" id="notifyTotal" hidden></span>
       </button>
-      <section class="notify-panel" id="notifyPanel" aria-label="안 읽은 채팅" hidden>
-        <p class="notify-title">안 읽은 채팅</p>
-        <p class="notify-empty" id="notifyEmpty">새 메시지가 없어요.</p>
-        <ul class="notify-list" id="notifyList"></ul>
-        <button type="button" class="link-btn notify-desktop" id="notifyDesktop" hidden></button>
-        <p class="notify-help" id="notifyHelp" hidden></p>
+      <section class="notify-panel" id="notifyPanel" role="dialog" aria-label="알림창" hidden>
+        <header class="notify-head">
+          <strong>알림</strong>
+          <button type="button" class="notify-close" id="notifyClose" aria-label="알림창 닫기">×</button>
+        </header>
+        <div class="notify-scroll">
+          <p class="notify-empty" id="notifyEmpty">새 알림이 없어요.</p>
+          <div id="notifyChats" hidden>
+            <p class="notify-title">안 읽은 채팅</p>
+            <ul class="notify-list" id="notifyList"></ul>
+          </div>
+          <div id="notifyNews" hidden>
+            <div class="notify-title-row">
+              <p class="notify-title">소식</p>
+              <button type="button" class="link-btn" id="notifyReadAll">모두 읽음</button>
+              <button type="button" class="link-btn" id="notifyDeleteAll">모두 지우기</button>
+            </div>
+            <ul class="notify-list" id="notifyAlerts"></ul>
+          </div>
+        </div>
+        <footer class="notify-foot">
+          <button type="button" class="link-btn notify-desktop" id="notifyDesktop" hidden></button>
+          <p class="notify-help" id="notifyHelp" role="status" hidden></p>
+        </footer>
       </section>
     </div>
     <a th:href="@{/me/gatherings}" class="link-btn">내 모임</a>

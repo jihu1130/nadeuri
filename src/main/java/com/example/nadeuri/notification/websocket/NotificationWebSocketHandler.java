@@ -3,7 +3,10 @@ package com.example.nadeuri.notification.websocket;
 import com.example.nadeuri.chat.dto.ChatMessageView;
 import com.example.nadeuri.chat.service.ChatService;
 import com.example.nadeuri.global.security.LoginUser;
+import com.example.nadeuri.notification.dto.NotificationChanged;
+import com.example.nadeuri.notification.dto.NotificationView;
 import com.example.nadeuri.notification.dto.UnreadRoom;
+import com.example.nadeuri.notification.service.NotificationService;
 import com.example.nadeuri.notification.service.UnreadService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.annotation.PreDestroy;
@@ -11,6 +14,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
@@ -29,7 +33,9 @@ import java.util.concurrent.RejectedExecutionException;
 /**
  * 로그인한 회원의 알림 연결: /ws/notifications (어느 화면에서든 하나, 서버 → 화면 방향만 쓴다)
  * <ul>
- *   <li>연결되면, 그리고 안 읽은 메시지가 바뀔 때마다 {"type":"unread","rooms":[UnreadRoom, ...]}</li>
+ *   <li>연결되면, 그리고 안 읽은 메시지가 바뀔 때마다 {"type":"unread","rooms":[UnreadRoom, ...],
+ *       "alerts":[NotificationView, ...],"alertUnread":N} (alerts는 알림창 소식 최근 30개, alertUnread는 안 읽은 전체 수)</li>
+ *   <li>새 소식 때문이면 "alert":NotificationView가 함께 간다</li>
  *   <li>새 메시지 때문이면 "message":{"id","gatheringId","nickname","content","mentioned"}가 함께 간다</li>
  * </ul>
  * 주기적으로 묻는 방식(폴링)을 쓰지 않는 이유: 요청이 올 때마다 로그인 세션(30분)이 늘어나 자동 로그아웃이 안 된다.
@@ -42,6 +48,7 @@ import java.util.concurrent.RejectedExecutionException;
 public class NotificationWebSocketHandler extends TextWebSocketHandler {
 
     private final UnreadService unreadService;
+    private final NotificationService notificationService;
     private final ChatService chatService;
     private final ObjectMapper objectMapper;
 
@@ -108,6 +115,14 @@ public class NotificationWebSocketHandler extends TextWebSocketHandler {
         });
     }
 
+    /** 알림창 소식이 생기거나 읽음·삭제됨 (DB 저장이 끝난 뒤에 불린다) */
+    @TransactionalEventListener
+    public void onNotificationChanged(NotificationChanged e) {
+        run(() -> {
+            if (connections.containsKey(e.userId())) push(e.userId(), unreadService.rooms(e.userId()), null, e.newId());
+        });
+    }
+
     /** 메시지가 지워지거나 고쳐짐: 참여자들의 안 읽은 수를 다시 보낸다 */
     public void changed(Long gatheringId) {
         run(() -> {
@@ -139,12 +154,21 @@ public class NotificationWebSocketHandler extends TextWebSocketHandler {
     }
 
     private void push(Long userId, List<UnreadRoom> rooms, Map<String, Object> message) {
+        push(userId, rooms, message, null);
+    }
+
+    private void push(Long userId, List<UnreadRoom> rooms, Map<String, Object> message, Long newAlertId) {
         Set<WebSocketSession> sessions = connections.get(userId);
         if (sessions == null) return;
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("type", "unread");
         payload.put("rooms", rooms);
+        List<NotificationView> alerts = notificationService.latest(userId);
+        payload.put("alerts", alerts);
+        payload.put("alertUnread", notificationService.unreadCount(userId));
         if (message != null) payload.put("message", message);
+        alerts.stream().filter(a -> a.id().equals(newAlertId) && !a.read()).findFirst()
+                .ifPresent(a -> payload.put("alert", a));
         TextMessage text;
         try {
             text = new TextMessage(objectMapper.writeValueAsString(payload));

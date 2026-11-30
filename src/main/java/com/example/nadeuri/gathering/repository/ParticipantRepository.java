@@ -18,6 +18,10 @@ public interface ParticipantRepository extends JpaRepository<Participant, Long> 
     @Query("SELECT p.userId FROM Participant p WHERE p.gatheringId = :gatheringId")
     List<Long> findUserIdsByGatheringId(@Param("gatheringId") Long gatheringId);
 
+    /** 지금 모임장 회원 id */
+    @Query("SELECT p.userId FROM Participant p WHERE p.gatheringId = :gatheringId AND p.host = true")
+    Optional<Long> findHostId(@Param("gatheringId") Long gatheringId);
+
     Optional<Participant> findByGatheringIdAndUserId(Long gatheringId, Long userId);
 
     /**

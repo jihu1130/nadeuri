@@ -362,6 +362,23 @@ class ChatWebSocketTest {
     }
 
     @Test
+    void 새_소식은_저장된_뒤_모임장_화면에_바로_간다() throws Exception {
+        User host = user("주최");
+        User a = user("참여자");
+        Gathering g = gathering(host);
+        Inbox bell = new Inbox();
+        WebSocketSession ws = connectNotifications(sessionCookie(host), base(), bell);
+        assertThat(json.readTree(bell.messages.poll(5, TimeUnit.SECONDS)).path("alertUnread").asInt()).isZero();
+
+        gatherings.join(g.getId(), a.getId());
+        JsonNode got = json.readTree(bell.messages.poll(5, TimeUnit.SECONDS));
+        assertThat(got.path("alert").path("text").asText()).isEqualTo("참여자님이 참여했어요");
+        assertThat(got.path("alertUnread").asInt()).isEqualTo(1);
+        assertThat(got.path("alerts")).hasSize(1);
+        ws.close();
+    }
+
+    @Test
     void 알림_연결도_로그인과_같은_출처가_필요하다() throws Exception {
         String cookie = sessionCookie(user("회원"));
         assertThatThrownBy(() -> connectNotifications(null, base(), new Inbox())).isNotNull();
