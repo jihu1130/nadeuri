@@ -771,3 +771,4 @@ a.participant-name:hover, .review-author:hover { text-decoration: underline; }
 }
 .detail-report { margin: 10px 0 0; text-align: center; }
 .profile-report { display: inline-block; margin: 6px 0 0 -7px; font-size: 12px; }
+.hero-card-wide { grid-column: 1 / -1; }

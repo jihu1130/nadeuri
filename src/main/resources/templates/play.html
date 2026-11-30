@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>나들이 달리기 - 나들이</title>
+  <link rel="stylesheet" th:href="@{/css/app.css}">
+  <link rel="stylesheet" th:href="@{/css/play.css}">
+</head>
+<body class="form-page">
+<header class="topbar">
+  <a href="/" class="logo"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 10.2c0 5.1-7 11-7 11s-7-5.9-7-11a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.4" fill="currentColor" stroke="none"/></svg></span><span>나들이</span></a>
+  <div th:replace="~{fragments/auth :: auth}"></div>
+</header>
+
+<main class="container play-container">
+  <div class="page-heading"><p class="eyebrow">잠깐 쉬어 가기</p><h1>나들이 달리기</h1>
+    <p class="page-intro" id="playWeather">지금 날씨를 가져오고 있어요…</p></div>
+
+  <section class="play-stage" id="playStage" data-phase="ready">
+    <canvas id="playCanvas" width="800" height="320" tabindex="0" role="img"
+            aria-label="나들이 달리기 게임. 스페이스 키나 위쪽 화살표, 화면 누르기로 뛰어요."></canvas>
+    <p class="play-hud" aria-hidden="true"><span id="playScore">0</span><span id="playBest">최고 0</span></p>
+    <button type="button" class="play-pause" id="playPause" aria-label="잠시 멈춤" hidden>Ⅱ</button>
+    <div class="play-panel" id="playPanel">
+      <p class="play-panel-title" id="playTitle">준비됐나요?</p>
+      <p class="play-panel-text" id="playText">장애물을 뛰어넘고 간식을 모아 보세요. 공중에서 한 번 더 뛸 수 있어요.</p>
+      <button type="button" class="btn" id="playStart">시작</button>
+    </div>
+  </section>
+  <p class="visually-hidden" id="playLive" role="status"></p>
+
+  <ul class="play-help">
+    <li><b>뛰기</b> 스페이스 · ↑ · 화면 누르기 (공중에서 한 번 더)</li>
+    <li><b>잠시 멈춤</b> P 또는 오른쪽 위 버튼</li>
+    <li><b>🥪 간식</b> 50점 <b>☂️ 🧢</b> 한 번 부딪혀도 괜찮아요</li>
+  </ul>
+  <p class="field-help">최고 점수는 이 브라우저에만 저장돼요. 충분히 달렸다면 <a class="play-link" href="/">진짜 나들이 모임 찾기</a></p>
+</main>
+<script th:src="@{/js/play.js}"></script>
+</body>
+</html>

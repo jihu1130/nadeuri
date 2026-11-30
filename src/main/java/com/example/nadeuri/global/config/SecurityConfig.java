@@ -91,6 +91,7 @@ public class SecurityConfig {
                                 antMatcher(HttpMethod.GET, "/"),
                                 antMatcher(HttpMethod.GET, "/gatherings/*"),
                                 antMatcher(HttpMethod.GET, "/users/*"),       // 회원 프로필 (공개 범위는 화면에서 거른다)
+                                antMatcher(HttpMethod.GET, "/play"),
                                 antMatcher(HttpMethod.GET, "/posts"),
                                 antMatcher(HttpMethod.GET, "/posts/*"),       // 이야기 (공개 범위는 PostService가 확인)
                                 antMatcher(HttpMethod.GET, "/uploads/post/**"),
