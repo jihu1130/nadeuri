@@ -7,6 +7,8 @@ import com.example.nadeuri.chat.dto.ChatMessageView;
 import com.example.nadeuri.chat.dto.ChatRevisionView;
 import com.example.nadeuri.chat.dto.ChatTypist;
 import com.example.nadeuri.chat.exception.NotParticipantException;
+import com.example.nadeuri.chat.domain.ChatMessageMention;
+import com.example.nadeuri.chat.repository.ChatMessageMentionRepository;
 import com.example.nadeuri.chat.repository.ChatMessageRepository;
 import com.example.nadeuri.chat.repository.ChatMessageRevisionRepository;
 import com.example.nadeuri.gathering.domain.Gathering;
@@ -20,6 +22,10 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashSet;
@@ -40,6 +46,7 @@ public class ChatService {
 
     private final ChatMessageRepository repository;
     private final ChatMessageRevisionRepository revisionRepository;
+    private final ChatMessageMentionRepository mentionRepository;
     private final ParticipantRepository participantRepository;
     private final UserRepository userRepository;
     private final GatheringRepository gatheringRepository;
@@ -77,7 +84,7 @@ public class ChatService {
     public List<ChatMemberView> memberViews(Long gatheringId, Long userId) {
         checkCanChat(gatheringId, userId);
         return userRepository.findAllById(participantRepository.findUserIdsByGatheringId(gatheringId)).stream()
-                .map(u -> new ChatMemberView(u.getPublicId(), u.getNickname(), u.getProfileImageUrl()))
+                .map(u -> new ChatMemberView(u.getPublicId(), u.getNickname(), u.getTag(), u.getProfileImageUrl()))
                 .sorted(Comparator.comparing(ChatMemberView::nickname))
                 .toList();
     }
@@ -98,24 +105,97 @@ public class ChatService {
                 beforeId == null ? Long.MAX_VALUE : beforeId, PageRequest.of(0, PAGE_SIZE));
         List<ChatMessageView> result = new ArrayList<>(latestFirst);
         Collections.reverse(result);
-        return result;
+        return withMentions(result);
     }
 
     /** afterId 다음 메시지들 (다시 연결됐을 때 빠진 것 채우기) */
     public List<ChatMessageView> since(Long gatheringId, Long userId, long afterId) {
         checkCanChat(gatheringId, userId);
-        return repository.findAfter(gatheringId, afterId, PageRequest.of(0, PAGE_SIZE * 4));
+        return withMentions(repository.findAfter(gatheringId, afterId, PageRequest.of(0, PAGE_SIZE * 4)));
+    }
+
+    @Transactional
+    public ChatMessageView send(Long gatheringId, Long userId, String content) {
+        return send(gatheringId, userId, content, List.of());
     }
 
     /**
      * 메시지 저장. 앞뒤 공백을 지우고 1~500자만 받는다.
+     * picked는 자동완성에서 고른 사람들의 공개 UUID (닉네임이 같은 사람이 여럿일 때 누구를 불렀는지 가린다).
      * @throws NotParticipantException  참여자가 아님
      * @throws IllegalArgumentException 빈 메시지 또는 너무 긴 메시지
      */
     @Transactional
-    public ChatMessageView send(Long gatheringId, Long userId, String content) {
+    public ChatMessageView send(Long gatheringId, Long userId, String content, Collection<String> picked) {
         checkCanChat(gatheringId, userId);
-        return view(repository.save(new ChatMessage(gatheringId, userId, checkText(content))));
+        ChatMessage m = repository.save(new ChatMessage(gatheringId, userId, checkText(content)));
+        return view(m, saveMentions(m, picked));
+    }
+
+    /**
+     * 글에서 "@닉네임" 또는 "@닉네임#1234"를 찾아 실제로 부른 참여자 id를 정한다 (보낸 사람 자신은 빼고).
+     * - "@" 앞이 글의 처음이거나 공백일 때만, 그 자리에서 가장 긴 것으로 맞춘다 (화면 강조와 같은 규칙)
+     * - 번호가 있으면 닉네임과 번호가 모두 맞는 사람만
+     * - 후보가 한 명이면 그 사람, 여럿이면 그중 자동완성에서 고른(picked) 사람이 딱 한 명일 때만 그 사람
+     *   (누구인지 알 수 없으면 아무도 부르지 않는다: 이름이 같다고 함께 불리지 않게)
+     */
+    Set<Long> resolveMentions(Long gatheringId, Long senderId, String text, Collection<String> picked) {
+        Set<Long> result = new LinkedHashSet<>();
+        if (text == null || text.indexOf('@') < 0) return result;
+        // 보낸 사람도 후보에 넣어 둬야 "@하늘#내번호"가 이름이 같은 다른 사람을 부르지 않는다
+        Map<String, List<User>> byName = new HashMap<>();
+        Map<String, List<User>> byHandle = new HashMap<>();
+        for (User u : userRepository.findAllById(participantRepository.findUserIdsByGatheringId(gatheringId))) {
+            if (u.getNickname() == null || u.getNickname().isEmpty()) continue;
+            byName.computeIfAbsent(u.getNickname(), k -> new ArrayList<>()).add(u);
+            byHandle.computeIfAbsent(u.getNickname() + "#" + u.getTag(), k -> new ArrayList<>()).add(u);
+        }
+        Set<String> pickedIds = picked == null ? Set.of() : new HashSet<>(picked);
+        for (int i = text.indexOf('@'); i >= 0; i = text.indexOf('@', i + 1)) {
+            if (i > 0 && !Character.isWhitespace(text.charAt(i - 1))) continue;
+            String name = longestAt(text, i + 1, byName.keySet(), false);
+            if (name == null) continue;
+            String handle = longestAt(text, i + 1, byHandle.keySet(), true);
+            boolean tagged = handle != null && handle.length() >= name.length();
+            List<User> same = (tagged ? byHandle.get(handle) : byName.get(name)).stream()
+                    .filter(u -> !u.getId().equals(senderId)).toList();
+            if (same.size() > 1) {
+                same = same.stream().filter(u -> pickedIds.contains(u.getPublicId())).toList();
+            }
+            if (same.size() == 1) result.add(same.get(0).getId());
+            i += (tagged ? handle : name).length();
+        }
+        return result;
+    }
+
+    /** text의 from 자리에서 시작하는 가장 긴 이름. endsWithNumber면 바로 뒤에 숫자가 이어지는 것은 뺀다 (#0427과 #04271) */
+    private static String longestAt(String text, int from, Set<String> names, boolean endsWithNumber) {
+        String best = null;
+        for (String n : names) {
+            if (!text.startsWith(n, from) || (best != null && best.length() >= n.length())) continue;
+            int end = from + n.length();
+            if (endsWithNumber && end < text.length() && text.charAt(end) >= '0' && text.charAt(end) <= '9') continue;
+            best = n;
+        }
+        return best;
+    }
+
+    /** 멘션을 다시 계산해 저장하고, 불린 사람들의 공개 UUID를 돌려준다 */
+    private List<String> saveMentions(ChatMessage m, Collection<String> picked) {
+        mentionRepository.deleteAllByMessageId(m.getId());
+        Set<Long> ids = resolveMentions(m.getGatheringId(), m.getUserId(), m.getContent(), picked);
+        ids.forEach(id -> mentionRepository.save(new ChatMessageMention(m.getId(), id)));
+        return userRepository.findAllById(ids).stream().map(User::getPublicId).toList();
+    }
+
+    /** 조회한 메시지들에 "불린 사람" 목록을 한 번의 조회로 채운다 */
+    private List<ChatMessageView> withMentions(List<ChatMessageView> views) {
+        if (views.isEmpty()) return views;
+        Map<Long, List<String>> byMessage = new HashMap<>();
+        for (Object[] row : mentionRepository.findPublicIdsByMessageIds(views.stream().map(ChatMessageView::id).toList())) {
+            byMessage.computeIfAbsent((Long) row[0], k -> new ArrayList<>()).add((String) row[1]);
+        }
+        return views.stream().map(v -> v.withMentions(byMessage.getOrDefault(v.id(), List.of()))).toList();
     }
 
     /**
@@ -125,6 +205,12 @@ public class ChatService {
      */
     @Transactional
     public ChatMessageView edit(Long gatheringId, Long userId, Long messageId, String content) {
+        return edit(gatheringId, userId, messageId, content, List.of());
+    }
+
+    /** 내가 보낸 메시지 고치기 (멘션도 고친 글 기준으로 다시 정한다). picked는 send와 같다 */
+    @Transactional
+    public ChatMessageView edit(Long gatheringId, Long userId, Long messageId, String content, Collection<String> picked) {
         checkCanChat(gatheringId, userId);
         ChatMessage m = ownMessage(gatheringId, userId, messageId, "고칠");
         if (m.isDeleted()) {
@@ -135,7 +221,7 @@ public class ChatService {
             throw new IllegalArgumentException("바뀐 내용이 없어요.");
         }
         revisionRepository.save(m.edit(text));
-        return view(m);
+        return view(m, saveMentions(m, picked));
     }
 
     /**
@@ -167,6 +253,7 @@ public class ChatService {
         ChatMessage m = ownMessage(gatheringId, userId, messageId, "지울");
         m.delete();
         revisionRepository.deleteAllByMessageId(m.getId());   // 지운 메시지는 이전 내용도 남기지 않는다
+        mentionRepository.deleteAllByMessageId(m.getId());
         return m.getId();
     }
 
@@ -198,10 +285,10 @@ public class ChatService {
         return m;
     }
 
-    private ChatMessageView view(ChatMessage m) {
+    private ChatMessageView view(ChatMessage m, List<String> mentions) {
         User u = userRepository.findById(m.getUserId()).orElse(null);
         return new ChatMessageView(m.getId(), u == null ? null : u.getPublicId(),
                 u == null ? null : u.getNickname(), u == null ? null : u.getProfileImageUrl(),
-                m.getContent(), m.getCreatedAt(), m.isDeleted(), m.isEdited());
+                m.getContent(), m.getCreatedAt(), m.isDeleted(), m.isEdited(), mentions);
     }
 }

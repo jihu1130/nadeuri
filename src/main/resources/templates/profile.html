@@ -51,6 +51,7 @@
     <form method="post" th:action="@{/me/profile}">
       <label for="nickname">닉네임</label>
       <input id="nickname" name="nickname" required th:maxlength="${nicknameMax}" th:value="${p.nickname}" autocomplete="nickname">
+      <p class="field-help">내 번호: <b th:text="${'#' + me.tag}">#0000</b> · 채팅방에 닉네임이 같은 사람이 있으면 이 번호로 구분해요.</p>
       <label for="bio">자기소개 한 줄 <span class="label-optional">(선택)</span></label>
       <input id="bio" name="bio" th:maxlength="${bioMax}" th:value="${p.bio}"
              placeholder="예) 주말마다 한강에서 걷는 걸 좋아해요">

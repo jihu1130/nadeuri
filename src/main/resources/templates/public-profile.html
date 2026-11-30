@@ -25,7 +25,7 @@
     <img th:if="${u.profileImageUrl}" th:src="${u.profileImageUrl}" class="public-profile-avatar" alt="" referrerpolicy="no-referrer">
     <span th:unless="${u.profileImageUrl}" class="public-profile-avatar initial" aria-hidden="true" th:text="${pp.initial()}">나</span>
     <div class="public-profile-copy">
-      <h1 th:text="${u.nickname}">닉네임</h1>
+      <h1><span th:text="${u.nickname}">닉네임</span><small class="user-tag" th:text="${'#' + u.tag}">#0000</small></h1>
       <p th:if="${u.bio}" th:text="${u.bio}">자기소개</p>
       <p th:unless="${u.bio}" class="muted">아직 자기소개가 없어요.</p>
     </div>

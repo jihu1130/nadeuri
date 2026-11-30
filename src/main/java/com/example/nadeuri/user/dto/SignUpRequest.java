@@ -1,5 +1,6 @@
 package com.example.nadeuri.user.dto;
 
+import com.example.nadeuri.user.domain.User;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -23,6 +24,7 @@ public record SignUpRequest(
 
         @NotBlank(message = "닉네임을 입력해 주세요.")
         @Size(max = 20, message = "닉네임은 20자까지 쓸 수 있어요.")
+        @Pattern(regexp = User.NICKNAME_NO_TAG, message = "닉네임 끝에는 #과 숫자 4자리를 붙일 수 없어요.")
         String nickname
 ) {
     /** 아이디는 앞뒤 공백을 없애고 소문자로 맞춰 저장·비교한다 (Walker == walker) */

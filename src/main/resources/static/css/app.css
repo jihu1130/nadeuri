@@ -646,3 +646,6 @@ a.participant-name:hover, .review-author:hover { text-decoration: underline; }
   .segmented input:first-child + label { border-top: 0; }
   .public-profile-head { align-items: flex-start; }
 }
+
+/* 닉네임이 같은 사람을 구분하는 숫자 4자리 (회원 프로필) */
+.user-tag { margin-left: 4px; color: var(--muted); font-size: .65em; font-weight: 600; }

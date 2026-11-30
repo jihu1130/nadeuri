@@ -18,6 +18,7 @@ const ME = shell.dataset.me || null;              // 내 공개 UUID
  *    GET /api/gatherings/{id}/messages/{메시지 id}/revisions 로 이전 내용을 보여 준다 (참여자 누구나).
  * 8) @멘션: GET /api/gatherings/{id}/chat/members 로 참여자를 받아, 입력칸에서 "@" 뒤에 글자를 치면 목록을 띄운다.
  *    말풍선의 "@닉네임"은 강조하고, 나를 부른 메시지는 줄 전체를 노랗게 표시한다. 서버는 글을 그대로 저장한다.
+ *    방에 닉네임이 같은 사람이 있으면 숫자 4자리 번호로 구분한다 ("하늘#0427": 보낸 사람 이름·목록·입력 중·멘션).
  */
 const $ = id => document.getElementById(id);
 const log = $('chatLog'), list = $('chatList'), input = $('chatInput'), sendBtn = $('chatSend');
@@ -132,7 +133,7 @@ function clearTypists() {
 /** "가나님이 입력 중…", "가나님, 다라님이 입력 중…", "가나님 외 2명이 입력 중…" */
 function renderTyping() {
   const el = $('chatTyping');
-  const names = [...typists.values()].map(t => t.nickname);
+  const names = [...typists].map(([id, t]) => displayName(id, t.nickname));
   if (!names.length) {
     el.hidden = true;
     el.textContent = '';
@@ -164,49 +165,122 @@ function scrollToBottom() {
 }
 
 /* ----- @멘션: 참여자 목록, 말풍선 안 강조, 입력칸 자동완성 ----- */
-let members = [];          // [{ userId, nickname, profileImageUrl }] (닉네임 가나다순)
-let myNickname = null;
+let members = [];          // [{ userId, nickname, tag, profileImageUrl }] (닉네임 가나다순)
+let nameCount = new Map(); // 닉네임 → 이 방에서 그 닉네임을 쓰는 사람 수
+
+/** 이 방에 닉네임이 같은 사람이 또 있는지 (있으면 번호로 구분해 보여 준다) */
+function isDuplicateName(m) {
+  return (nameCount.get(m.nickname) || 0) > 1;
+}
+/** 닉네임이 겹칠 때만 "하늘#0427", 아니면 "하늘" */
+function handleOf(m) {
+  return isDuplicateName(m) ? `${m.nickname}#${m.tag}` : m.nickname;
+}
+function displayName(userId, fallback) {
+  const m = members.find(x => x.userId === userId);
+  return m ? handleOf(m) : fallback;
+}
+function tagEl(tag) {
+  const el = document.createElement('span');
+  el.className = 'chat-tag';
+  el.textContent = '#' + tag;
+  return el;
+}
+/** 보낸 사람 이름 옆 번호 (같은 이름이 있을 때만) */
+function showTag(nameEl, userId) {
+  if (!nameEl) return;
+  nameEl.querySelector('.chat-tag')?.remove();
+  const m = members.find(x => x.userId === userId);
+  if (m && isDuplicateName(m)) nameEl.appendChild(tagEl(m.tag));
+}
+/** 나와 닉네임이 같은 사람이 있으면 채팅방 머리에 내 번호를 보여 준다 (내가 불린 건지 알 수 있게) */
+function showMyTag() {
+  const me = members.find(m => m.userId === ME);
+  const el = $('chatMyTag');
+  el.hidden = !me || !isDuplicateName(me);
+  el.textContent = el.hidden ? '' : `나: ${handleOf(me)}`;
+}
 
 async function loadMembers() {
   try {
     const r = await fetch(`/api/gatherings/${GATHERING_ID}/chat/members`, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
     if (!r.ok) return;
     members = await r.json();
-    myNickname = members.find(m => m.userId === ME)?.nickname ?? null;
+    nameCount = new Map();
+    members.forEach(m => nameCount.set(m.nickname, (nameCount.get(m.nickname) || 0) + 1));
+    showMyTag();
+    list.querySelectorAll('.chat-msg').forEach(row => showTag(row.querySelector('.chat-name'), row.dataset.user));
+    renderTyping();
     // 닉네임이 바뀌었거나 새로 들어온 사람이 있을 수 있으니 이미 그린 말풍선도 다시 강조한다
     list.querySelectorAll('.chat-msg:not(.is-deleted)').forEach(row => {
       const bubble = row.querySelector('.chat-bubble');
-      fillBubble(row, bubble, bubble.textContent);
+      fillBubble(row, bubble, bubble.textContent, rowMentions(row));
     });
   } catch { /* 자동완성만 안 될 뿐 채팅은 된다 */ }
 }
 
+/** 줄에 적어 둔 "실제로 불린 사람" 공개 UUID들 */
+function rowMentions(row) {
+  try { return JSON.parse(row.dataset.mentions || '[]'); } catch { return []; }
+}
+
 /**
- * 말풍선 글 채우기. "@닉네임"이 참여자 닉네임과 맞으면 강조한다 (띄어쓰기가 있는 닉네임도 가장 긴 것부터 맞춘다).
- * 사용자 글은 텍스트 노드로만 넣는다 (HTML로 해석되지 않게). 나를 부른 메시지면 줄에 is-mention-me.
+ * text의 from 자리("@" 다음)에 있는 참여자 이름을 가장 긴 것으로 찾는다 (서버 ChatService.resolveMentions와 같은 규칙).
+ * "하늘#0427"처럼 번호까지 맞으면 그 사람만, "하늘"이면 그 닉네임인 사람 모두가 후보다.
  */
-function fillBubble(row, bubble, text) {
+function mentionAt(text, from) {
+  let best = null;
+  const consider = (token, m, tagged) => {
+    if (!text.startsWith(token, from)) return;
+    if (tagged && /[0-9]/.test(text[from + token.length] || '')) return;
+    if (best && token === best.token && tagged === best.tagged) best.users.push(m);
+    else if (!best || token.length > best.token.length || (token.length === best.token.length && tagged)) {
+      best = { token, tagged, users: [m] };
+    }
+  };
+  members.forEach(m => {
+    if (!m.nickname) return;
+    consider(m.nickname, m, false);
+    consider(`${m.nickname}#${m.tag}`, m, true);
+  });
+  return best;
+}
+
+/**
+ * 말풍선 글 채우기. "@닉네임"·"@닉네임#1234"를 강조한다.
+ * 누가 불렸는지는 이름이 아니라 서버가 정한 mentions(공개 UUID)로 판단한다: 닉네임이 같은 다른 사람을 부른 글에
+ * 내가 불린 것처럼 보이지 않게. 같은 이름이 여럿인데 누구인지 정해지지 않은 "@닉네임"은 강조하지 않는다.
+ * 사용자 글은 텍스트 노드로만 넣는다 (HTML로 해석되지 않게).
+ */
+function fillBubble(row, bubble, text, mentions) {
+  const called = mentions || [];
   bubble.textContent = '';
-  const names = [...new Set(members.map(m => m.nickname).filter(Boolean))].sort((a, b) => b.length - a.length);
-  let mentionsMe = false, plain = '', i = 0;
+  row.dataset.mentions = JSON.stringify(called);
+  let plain = '', i = 0;
   while (i < text.length) {
     const at = text[i] === '@' && (i === 0 || /\s/.test(text[i - 1]));
-    const name = at ? names.find(n => text.startsWith(n, i + 1)) : null;
-    if (name) {
+    const hit = at ? mentionAt(text, i + 1) : null;
+    if (!hit) {
+      plain += text[i++];
+      continue;
+    }
+    const targets = hit.users.filter(m => called.includes(m.userId));
+    if (targets.length || hit.users.length === 1) {
       if (plain) bubble.appendChild(document.createTextNode(plain));
       plain = '';
       const span = document.createElement('span');
-      span.className = 'chat-mention' + (name === myNickname ? ' is-me' : '');
-      span.textContent = '@' + name;
+      span.className = 'chat-mention' + (targets.some(m => m.userId === ME) ? ' is-me' : '');
+      span.textContent = '@' + hit.token;
+      // 번호 없이 저장된 글도 누구를 부른 건지 보여 준다. 글 내용(수정·복사)은 그대로 두려고 CSS(::after)로 그린다
+      if (!hit.tagged && targets.length === 1 && isDuplicateName(targets[0])) span.dataset.tag = '#' + targets[0].tag;
       bubble.appendChild(span);
-      if (name === myNickname) mentionsMe = true;
-      i += name.length + 1;
     } else {
-      plain += text[i++];
+      plain += '@' + hit.token;
     }
+    i += hit.token.length + 1;
   }
   if (plain) bubble.appendChild(document.createTextNode(plain));
-  row.classList.toggle('is-mention-me', mentionsMe && !row.classList.contains('is-mine'));
+  row.classList.toggle('is-mention-me', !!ME && called.includes(ME) && !row.classList.contains('is-mine'));
 }
 
 // 자동완성: 입력칸에서 "@" 뒤에 글자를 치면 참여자 목록이 뜬다 (↑↓ 고르기, Enter·Tab 넣기, Esc 닫기)
@@ -216,11 +290,11 @@ let mentionStart = -1, mentionItems = [], mentionIndex = 0;
 function updateMentions() {
   const caret = input.selectionStart;
   const before = input.value.slice(0, caret);
-  const m = /(^|\s)@([^\s@]{0,20})$/.exec(before);
+  const m = /(^|\s)@([^\s@]{0,25})$/.exec(before);
   if (!m || input.selectionStart !== input.selectionEnd) return closeMentions();
   const query = m[2].toLowerCase();
   mentionItems = members
-    .filter(x => x.userId !== ME && x.nickname && x.nickname.toLowerCase().includes(query))
+    .filter(x => x.userId !== ME && x.nickname && `${x.nickname}#${x.tag}`.toLowerCase().includes(query))
     .sort((a, b) => (b.nickname.toLowerCase().startsWith(query) ? 1 : 0) - (a.nickname.toLowerCase().startsWith(query) ? 1 : 0))
     .slice(0, 6);
   if (!mentionItems.length) return closeMentions();
@@ -249,6 +323,7 @@ function renderMentions() {
     }
     const name = document.createElement('span');
     name.textContent = x.nickname;
+    if (isDuplicateName(x)) name.appendChild(tagEl(x.tag));
     li.append(avatar, name);
     // mousedown: 입력칸 초점을 잃기 전에 고른다
     li.addEventListener('mousedown', e => {
@@ -272,11 +347,33 @@ function closeMentions() {
   input.removeAttribute('aria-activedescendant');
 }
 
+/**
+ * 지금 입력칸 글에서 자동완성으로 고른 사람들 [{ userId, token }]. token은 입력칸에 넣은 "@하늘#0427" 글자.
+ * 글자만으로 누구인지 정해지지 않을 때 서버가 쓰도록 UUID를 함께 보낸다.
+ */
+let picked = [];
+let lastSent = [];   // 최근 보낸 글과 고른 사람들: 도배 방지로 막혀 글이 되돌아오면 고른 사람도 되돌린다
+
+/** 보낼 글에 고른 글자가 그대로 남아 있는 사람들의 UUID (지운 멘션은 빠진다) */
+function pickedFor(text) {
+  return [...new Set(picked.filter(p => text.includes(p.token)).map(p => p.userId))];
+}
+function rememberSent(text) {
+  lastSent = [...lastSent, { text, picked }].slice(-10);
+}
+function restorePicked(text) {
+  const sent = lastSent.filter(x => x.text === text).pop();
+  if (sent) picked = sent.picked;
+}
+
 function pickMention(i) {
   const x = mentionItems[i];
   if (!x || mentionStart < 0) return;
+  const token = '@' + handleOf(x);
+  // 같은 글자로 다른 사람을 골랐던 적이 있으면 마지막에 고른 사람만 남긴다
+  picked = [...picked.filter(p => p.token !== token), { userId: x.userId, token }];
   const caret = input.selectionStart;
-  const insert = '@' + x.nickname + ' ';
+  const insert = token + ' ';
   input.value = input.value.slice(0, mentionStart) + insert + input.value.slice(caret);
   const pos = mentionStart + insert.length;
   input.setSelectionRange(pos, pos);
@@ -321,7 +418,7 @@ function markDeleted(row) {
 function markEdited(m) {
   const row = list.querySelector(`.chat-msg[data-id="${Number(m.id)}"]`);
   if (!row || row.classList.contains('is-deleted')) return;
-  fillBubble(row, row.querySelector('.chat-bubble'), m.content);
+  fillBubble(row, row.querySelector('.chat-bubble'), m.content, m.mentions);
   if (!row.querySelector('.chat-edited')) row.querySelector('.chat-meta').prepend(editedButton(m.id));
 }
 
@@ -402,7 +499,10 @@ let editing = null;   // { id, row, draft }
 
 function startEdit(row, content) {
   if (editing) cancelEdit();
-  editing = { id: Number(row.dataset.id), row, draft: input.value };
+  editing = { id: Number(row.dataset.id), row, draft: input.value, draftPicked: picked };
+  // 고칠 글에서 이미 불렀던 사람은 그대로 불린 채로 둔다
+  picked = rowMentions(row).map(id => members.find(m => m.userId === id)).filter(Boolean)
+    .flatMap(m => [`@${m.nickname}`, `@${m.nickname}#${m.tag}`].map(token => ({ userId: m.userId, token })));
   stopMyTyping();
   row.classList.add('is-editing');
   row.classList.remove('show-actions');
@@ -418,9 +518,10 @@ function startEdit(row, content) {
 
 function cancelEdit() {
   if (!editing) return;
-  const draft = editing.draft;
+  const { draft, draftPicked } = editing;
   endEdit();
   input.value = draft;   // 수정하기 전에 쓰던 글은 되돌려 놓는다
+  picked = draftPicked;
   autosize();
   updateSendButton();
 }
@@ -502,6 +603,7 @@ function messageEl(m) {
     const name = document.createElement('span');
     name.className = 'chat-name';
     name.textContent = m.nickname || '알 수 없음';
+    showTag(name, m.userId);
     body.appendChild(name);
   }
   const line = document.createElement('div');
@@ -512,7 +614,7 @@ function messageEl(m) {
     bubble.textContent = DELETED_TEXT;
     row.classList.add('is-deleted');
   } else {
-    fillBubble(row, bubble, m.content);
+    fillBubble(row, bubble, m.content, m.mentions);
   }
   const time = document.createElement('time');
   time.className = 'chat-time';
@@ -645,8 +747,10 @@ function connect() {
       const editRow = data.editId ? list.querySelector(`.chat-msg[data-id="${Number(data.editId)}"]`) : null;
       if (editRow && !editRow.classList.contains('is-deleted') && !editing && !input.value.trim()) {
         startEdit(editRow, data.content);
+        restorePicked(data.content);
       } else if (data.content && !input.value.trim()) {
         input.value = data.content;
+        restorePicked(data.content);
         autosize();
       }
       startBlock(Number(data.retryAfterMs) || 3000, data.message);
@@ -694,17 +798,21 @@ function send() {
   const text = input.value.trim();
   if (!text || !isOpen() || Date.now() < blockedUntil) return;
   if (editing) {
-    const { id, row, draft } = editing;
+    const { id, row, draft, draftPicked } = editing;
     const unchanged = text === row.querySelector('.chat-bubble').textContent;
     endEdit();
-    if (!unchanged) socket.send(JSON.stringify({ type: 'edit', id, content: text }));
+    rememberSent(text);
+    if (!unchanged) socket.send(JSON.stringify({ type: 'edit', id, content: text, mentions: pickedFor(text) }));
     input.value = draft;   // 수정 전에 쓰던 글로 돌아간다
+    picked = draftPicked;
     autosize();
     updateSendButton();
     input.focus();
     return;
   }
-  socket.send(JSON.stringify({ content: text }));
+  socket.send(JSON.stringify({ content: text, mentions: pickedFor(text) }));
+  rememberSent(text);
+  picked = [];
   iAmTyping = false;          // 서버가 메시지를 퍼뜨리면 다른 사람 화면에서 "입력 중"이 지워진다
   clearTimeout(typingIdleTimer);
   input.value = '';

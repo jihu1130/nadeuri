@@ -24,6 +24,8 @@
         <span th:text="${#temporals.format(g.startAt, 'M월 d일 (E) HH:mm') + ' · 참여자 ' + memberCount + '명'}">시간 · 인원</span>
       </span>
     </div>
+    <!--/* 나와 닉네임이 같은 참여자가 있을 때만 보이는 내 번호 (chat-room.js) */-->
+    <span class="chat-my-tag" id="chatMyTag" title="이 방에 닉네임이 같은 사람이 있어서 번호로 구분해요" hidden></span>
     <span class="chat-conn" id="chatConn" role="status" aria-live="polite">연결 중…</span>
   </div>
 

@@ -47,6 +47,12 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
             + "(SELECT m.id FROM ChatMessage m WHERE m.gatheringId = :gatheringId)")
     int deleteRevisionsByGatheringId(@Param("gatheringId") Long gatheringId);
 
+    /** 모임을 지울 때: 그 모임 메시지들의 @멘션 기록 (메시지보다 먼저 지운다) */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("DELETE FROM ChatMessageMention mm WHERE mm.messageId IN "
+            + "(SELECT m.id FROM ChatMessage m WHERE m.gatheringId = :gatheringId)")
+    int deleteMentionsByGatheringId(@Param("gatheringId") Long gatheringId);
+
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM ChatMessage m WHERE m.gatheringId = :gatheringId")
     int deleteAllByGatheringId(@Param("gatheringId") Long gatheringId);

@@ -98,6 +98,17 @@ public class User {
         return u;
     }
 
+    /** 닉네임 끝에 "#숫자 4자리"를 붙여 다른 사람의 번호처럼 보이게 하지 못하게 하는 규칙 */
+    public static final String NICKNAME_NO_TAG = "^(?!.*#[0-9]{4}\\s*$).*$";
+
+    /**
+     * 닉네임이 같은 사람을 구분하는 숫자 4자리 (예: 하늘#0427). 공개 UUID로 계산하므로 닉네임을 바꿔도 그대로다.
+     * 번호가 1만 개뿐이라 닉네임과 번호가 모두 같은 사람이 드물게 있을 수 있다 → 사람을 정할 때는 공개 UUID도 본다.
+     */
+    public String getTag() {
+        return String.format("%04d", Long.parseLong(publicId.substring(0, 8), 16) % 10_000);
+    }
+
     public boolean isLocal() {
         return PROVIDER_LOCAL.equals(provider);
     }

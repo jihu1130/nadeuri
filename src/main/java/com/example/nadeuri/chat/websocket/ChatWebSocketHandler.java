@@ -19,7 +19,9 @@ import org.springframework.web.socket.handler.ConcurrentWebSocketSessionDecorato
 import org.springframework.web.socket.handler.TextWebSocketHandler;
 
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -32,7 +34,8 @@ import java.util.regex.Pattern;
  * <ul>
  *   <li>로그인은 Spring Security가 연결 요청(HTTP)에서 확인한다. 다른 사이트에서 여는 연결은 막는다(같은 출처만).</li>
  *   <li>연결할 때 그 모임 참여자인지 확인하고, 아니면 바로 끊는다.</li>
- *   <li>받는 글: {"content": "..."} → 저장 후 같은 방 모두에게 {"type":"message","message":{...}}</li>
+ *   <li>받는 글: {"content": "...", "mentions": ["자동완성에서 고른 사람 공개 UUID", ...]} → 저장 후 같은 방 모두에게
+ *       {"type":"message","message":{..., "mentions":[실제로 불린 사람 UUID]}}. 수정(edit)도 mentions를 받는다.</li>
  *   <li>잘못된 글: 보낸 사람에게만 {"type":"error","message":"..."}</li>
  *   <li>도배 방지: 1초에 5개를 넘게 보내면 3초 동안 막는다 → 보낸 사람에게만
  *       {"type":"rate_limited","message":"...","retryAfterMs":2999,"content":"막힌 글"} (저장하지 않음)</li>
@@ -130,11 +133,12 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
                     sendError(session, "메시지를 찾을 수 없어요.");
                     return;
                 }
-                ChatMessageView edited = chatService.edit(gatheringId, userId, body.path("id").asLong(), content);
+                ChatMessageView edited = chatService.edit(gatheringId, userId, body.path("id").asLong(), content,
+                        mentions(body));
                 broadcast(gatheringId, Map.of("type", "edited", "message", edited));
                 return;
             }
-            ChatMessageView saved = chatService.send(gatheringId, userId, content);
+            ChatMessageView saved = chatService.send(gatheringId, userId, content, mentions(body));
             broadcast(gatheringId, Map.of("type", "message", "message", saved));
         } catch (NotParticipantException e) {
             sendError(session, e.getMessage());
@@ -153,6 +157,18 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
     @Override
     public void handleTransportError(WebSocketSession session, Throwable exception) {
         log.debug("채팅 연결 오류 {}: {}", session.getId(), exception.getMessage());
+    }
+
+    /** 자동완성에서 고른 사람들의 공개 UUID ({"mentions":["...",...]}, 최대 50개). 없으면 빈 목록 */
+    private static List<String> mentions(JsonNode body) {
+        List<String> ids = new ArrayList<>();
+        JsonNode arr = body.path("mentions");
+        if (arr.isArray()) {
+            for (JsonNode n : arr) {
+                if (n.isTextual() && ids.size() < 50) ids.add(n.asText());
+            }
+        }
+        return ids;
     }
 
     /** 내 메시지 삭제 → 같은 방 모두에게 알린다 (도배 방지 횟수에는 넣지 않음) */

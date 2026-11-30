@@ -45,6 +45,7 @@ class ChatTest {
     @Autowired ChatService chat;
     @Autowired ChatMessageRepository messages;
     @Autowired com.example.nadeuri.chat.repository.ChatMessageRevisionRepository revisionRepository;
+    @Autowired com.example.nadeuri.chat.repository.ChatMessageMentionRepository mentionRepository;
     @Autowired GatheringService gatherings;
     @Autowired UserService users;
 
@@ -321,6 +322,7 @@ class ChatTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].nickname").value("가람"))
                 .andExpect(jsonPath("$[0].userId").value(a.getPublicId()))
+                .andExpect(jsonPath("$[0].tag").value(a.getTag()))
                 .andExpect(jsonPath("$[0].id").doesNotExist());
         mvc.perform(get(url).with(oauth2Login().oauth2User(login(user("구경꾼"))))).andExpect(status().isForbidden());
         mvc.perform(get(url)).andExpect(status().isForbidden());
@@ -329,6 +331,83 @@ class ChatTest {
         gatherings.leave(g.getId(), a.getId());
         assertThat(chat.memberViews(g.getId(), host.getId())).extracting(m -> m.nickname()).containsExactly("하늘");
         assertThatThrownBy(() -> chat.memberViews(g.getId(), a.getId())).isInstanceOf(NotParticipantException.class);
+    }
+
+    /** 같은 닉네임이지만 번호는 서로 다른 회원들 (번호까지 우연히 같으면 다시 만든다) */
+    private User sameName(String nickname, User... others) {
+        User u = user(nickname);
+        for (User o : others) if (o.getTag().equals(u.getTag())) return sameName(nickname, others);
+        return u;
+    }
+
+    @Test
+    void 번호는_숫자_4자리이고_닉네임을_바꿔도_그대로다() {
+        User u = user("하늘");
+        assertThat(u.getTag()).matches("[0-9]{4}");
+        assertThat(users.updateProfile(u.getId(),
+                new com.example.nadeuri.user.dto.ProfileUpdateRequest("바다", null)).getTag()).isEqualTo(u.getTag());
+    }
+
+    @Test
+    void 닉네임이_같으면_번호로_부른_사람만_불린다() {
+        User host = user("주최");
+        User a = sameName("하늘");
+        User b = sameName("하늘", a);
+        Gathering g = gathering(host);
+        gatherings.join(g.getId(), a.getId());
+        gatherings.join(g.getId(), b.getId());
+
+        assertThat(chat.send(g.getId(), host.getId(), "@하늘#" + a.getTag() + " 안녕").mentions())
+                .containsExactly(a.getPublicId());
+        assertThat(chat.send(g.getId(), host.getId(), "@하늘#" + b.getTag(), List.of(a.getPublicId())).mentions())
+                .as("고른 기록보다 글에 적힌 번호가 먼저").containsExactly(b.getPublicId());
+        assertThat(chat.send(g.getId(), host.getId(), "@하늘#" + a.getTag() + " @하늘#" + b.getTag()).mentions())
+                .containsExactlyInAnyOrder(a.getPublicId(), b.getPublicId());
+        assertThat(chat.send(g.getId(), host.getId(), "@하늘 안녕").mentions()).as("누구인지 모르면 아무도").isEmpty();
+        assertThat(chat.send(g.getId(), host.getId(), "@하늘#" + a.getTag() + "9").mentions())
+                .as("번호 뒤에 숫자가 더 있으면 번호가 아님").isEmpty();
+        assertThat(chat.send(g.getId(), host.getId(), "@하늘", List.of(a.getPublicId())).mentions())
+                .containsExactly(a.getPublicId());
+        assertThat(chat.send(g.getId(), host.getId(), "@하늘", List.of(a.getPublicId(), b.getPublicId())).mentions())
+                .as("고른 사람이 둘이어도 이름이 같다고 함께 불리지 않음").isEmpty();
+        assertThat(chat.send(g.getId(), a.getId(), "@하늘#" + a.getTag()).mentions())
+                .as("내 번호를 적어도 이름이 같은 남이 불리지 않음").isEmpty();
+        assertThat(chat.send(g.getId(), a.getId(), "@하늘#" + b.getTag() + " @주최").mentions())
+                .containsExactlyInAnyOrder(b.getPublicId(), host.getPublicId());
+        assertThat(chat.history(g.getId(), b.getId(), null).get(0).mentions()).containsExactly(a.getPublicId());
+    }
+
+    @Test
+    void 멘션은_수정하면_다시_정하고_메시지나_모임을_지우면_함께_지운다() {
+        User host = user("주최");
+        User a = sameName("하늘");
+        User b = sameName("하늘", a);
+        Gathering g = gathering(host);
+        gatherings.join(g.getId(), a.getId());
+        gatherings.join(g.getId(), b.getId());
+        ChatMessageView m = chat.send(g.getId(), host.getId(), "@하늘#" + a.getTag());
+        ChatMessageView other = chat.send(g.getId(), host.getId(), "@하늘#" + a.getTag());
+
+        assertThat(chat.edit(g.getId(), host.getId(), m.id(), "@하늘#" + b.getTag()).mentions())
+                .containsExactly(b.getPublicId());
+        assertThat(chat.history(g.getId(), a.getId(), null).get(0).mentions()).containsExactly(b.getPublicId());
+        chat.delete(g.getId(), host.getId(), m.id());
+        assertThat(mentionRepository.findPublicIdsByMessageIds(List.of(m.id()))).isEmpty();
+        assertThat(mentionRepository.findPublicIdsByMessageIds(List.of(other.id()))).hasSize(1);
+        gatherings.leave(g.getId(), a.getId());   // 다른 참여자가 있으면 모임을 지울 수 없다
+        gatherings.leave(g.getId(), b.getId());
+        gatherings.delete(g.getId(), host.getId());
+        assertThat(mentionRepository.findPublicIdsByMessageIds(List.of(other.id()))).isEmpty();
+    }
+
+    @Test
+    void 닉네임_끝에_번호처럼_보이는_글자는_쓸_수_없다() {
+        String rule = User.NICKNAME_NO_TAG;
+        assertThat("하늘#0427".matches(rule)).isFalse();
+        assertThat("하늘#0427 ".matches(rule)).isFalse();
+        assertThat("하늘".matches(rule)).isTrue();
+        assertThat("하늘#1".matches(rule)).isTrue();
+        assertThat("#0427하늘".matches(rule)).isTrue();
     }
 
     @Test
