@@ -36,6 +36,8 @@ public class ChatPageController {
         model.addAttribute("memberCount", chatService.members(g.getId()).size());
         // 메시지의 userId(회원 공개 UUID)와 비교해서 내 메시지를 오른쪽에 그린다
         model.addAttribute("me", chatService.userPublicId(user.getId()));
+        // 들어오기 전까지 읽은 위치: "여기서부터 안 읽은 메시지" 줄을 그린다
+        model.addAttribute("readId", chatService.readId(g.getId(), user.getId()));
         return "chat/room";
     }
 }

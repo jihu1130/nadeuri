@@ -6,6 +6,7 @@ import com.example.nadeuri.chat.exception.NotParticipantException;
 import com.example.nadeuri.chat.service.ChatSendLimiter;
 import com.example.nadeuri.chat.service.ChatService;
 import com.example.nadeuri.global.security.LoginUser;
+import com.example.nadeuri.notification.websocket.NotificationWebSocketHandler;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
@@ -46,6 +47,7 @@ import java.util.regex.Pattern;
  *       {"type":"deleted","id":메시지 id}. 남의 메시지·없는 메시지는 보낸 사람에게만 error.</li>
  *   <li>수정: {"type":"edit","id":메시지 id,"content":"..."} → 내가 보낸 메시지면 고치고(이전 내용은 기록) 모두에게
  *       {"type":"edited","message":{...,"edited":true}}. 도배 방지 횟수에 같이 센다.</li>
+ *   <li>읽음: {"type":"read","id":메시지 id} → 거기까지 읽은 것으로 저장하고, 내 다른 화면의 안 읽은 수를 맞춘다.</li>
  * </ul>
  * 방 목록은 이 서버 메모리에만 있다 (서버가 여러 대가 되면 Redis 등으로 바꿔야 함).
  */
@@ -58,6 +60,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
     private static final Pattern PATH = Pattern.compile(
             "/ws/gatherings/([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})/chat/?$");
     private static final String GATHERING = "gatheringId";
+    private static final String GATHERING_PUBLIC = "gatheringPublicId";
     private static final String USER = "userId";
     private static final String TYPIST = "typist";
     private static final String LAST_TYPING = "lastTypingAt";
@@ -67,6 +70,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
     private final ChatService chatService;
     private final ChatSendLimiter sendLimiter;
     private final ObjectMapper objectMapper;
+    private final NotificationWebSocketHandler notifications;
 
     /** 모임 id → 그 방에 연결된 세션들 */
     private final Map<Long, Set<WebSocketSession>> rooms = new ConcurrentHashMap<>();
@@ -83,6 +87,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         // 여러 스레드가 동시에 보내도 안전하게 감싼다 (보내기 5초, 쌓아 둘 양 64KB)
         WebSocketSession session = new ConcurrentWebSocketSessionDecorator(raw, 5_000, 64 * 1024);
         session.getAttributes().put(GATHERING, gatheringId);
+        session.getAttributes().put(GATHERING_PUBLIC, publicId.toString());
         session.getAttributes().put(USER, userId);
         ChatTypist typist = chatService.typist(userId);
         if (typist != null) session.getAttributes().put(TYPIST, typist);
@@ -106,6 +111,13 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         String type = body.path("type").asText();
         if ("typing".equals(type)) {
             handleTyping(session, gatheringId, body.path("typing").asBoolean(true));
+            return;
+        }
+        if ("read".equals(type)) {
+            if (body.path("id").canConvertToLong()
+                    && chatService.markRead(gatheringId, userId, body.path("id").asLong())) {
+                notifications.refresh(userId);
+            }
             return;
         }
         if ("delete".equals(type)) {
@@ -136,10 +148,13 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
                 ChatMessageView edited = chatService.edit(gatheringId, userId, body.path("id").asLong(), content,
                         mentions(body));
                 broadcast(gatheringId, Map.of("type", "edited", "message", edited));
+                notifications.changed(gatheringId);
                 return;
             }
             ChatMessageView saved = chatService.send(gatheringId, userId, content, mentions(body));
             broadcast(gatheringId, Map.of("type", "message", "message", saved));
+            notifications.newMessage(gatheringId, userId,
+                    (String) session.getAttributes().get(GATHERING_PUBLIC), saved);
         } catch (NotParticipantException e) {
             sendError(session, e.getMessage());
             session.close(CloseStatus.POLICY_VIOLATION.withReason("not a participant"));
@@ -180,6 +195,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         try {
             long deleted = chatService.delete(gatheringId, userId, id.asLong());
             broadcast(gatheringId, Map.of("type", "deleted", "id", deleted));
+            notifications.changed(gatheringId);
         } catch (NotParticipantException e) {
             sendError(session, e.getMessage());
             session.close(CloseStatus.POLICY_VIOLATION.withReason("not a participant"));

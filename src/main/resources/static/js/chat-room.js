@@ -19,12 +19,17 @@ const ME = shell.dataset.me || null;              // 내 공개 UUID
  * 8) @멘션: GET /api/gatherings/{id}/chat/members 로 참여자를 받아, 입력칸에서 "@" 뒤에 글자를 치면 목록을 띄운다.
  *    말풍선의 "@닉네임"은 강조하고, 나를 부른 메시지는 줄 전체를 노랗게 표시한다. 서버는 글을 그대로 저장한다.
  *    방에 닉네임이 같은 사람이 있으면 숫자 4자리 번호로 구분한다 ("하늘#0427": 보낸 사람 이름·목록·입력 중·멘션).
+ * 9) 읽음: 이 탭을 보고 있고 맨 아래까지 내려와 있으면 {"type":"read","id":마지막 메시지}를 보낸다.
+ *    들어올 때 안 읽은 메시지가 있으면 그 앞에 "여기서부터 안 읽은 메시지" 줄을 그린다.
  */
 const $ = id => document.getElementById(id);
 const log = $('chatLog'), list = $('chatList'), input = $('chatInput'), sendBtn = $('chatSend');
 const seen = new Set();        // 이미 그린 메시지 id (중복 방지)
 let oldestId = null, newestId = null;
 let socket = null, retry = 0, retryTimer = null;
+const READ_AT_ENTRY = Number(shell.dataset.readId) || 0;   // 들어오기 전까지 읽은 메시지 id
+let unreadUntil = 0;           // 들어왔을 때의 마지막 메시지 id (그 뒤에 온 것에는 "안 읽은 메시지" 줄을 긋지 않는다)
+let readSent = READ_AT_ENTRY;
 
 const pad = n => String(n).padStart(2, '0');
 const WEEK = ['일', '월', '화', '수', '목', '금', '토'];
@@ -163,6 +168,15 @@ function nearBottom() {
 function scrollToBottom() {
   log.scrollTop = log.scrollHeight;
 }
+
+/* ----- 읽음 ----- */
+/** 보고 있는 데까지 읽었다고 서버에 알린다. 다른 탭을 보거나 위쪽을 보고 있으면 아직 안 읽은 것 */
+function markRead() {
+  if (document.hidden || !isOpen() || !nearBottom() || newestId == null || newestId <= readSent) return;
+  readSent = newestId;
+  socket.send(JSON.stringify({ type: 'read', id: newestId }));
+}
+log.addEventListener('scroll', markRead, { passive: true });
 
 /* ----- @멘션: 참여자 목록, 말풍선 안 강조, 입력칸 자동완성 ----- */
 let members = [];          // [{ userId, nickname, tag, profileImageUrl }] (닉네임 가나다순)
@@ -649,14 +663,23 @@ function dayDivider(d) {
 
 /** 날짜 구분선과 "같은 사람이 이어서 보낸 글" 표시를 처음부터 다시 맞춘다 */
 function relayout() {
-  list.querySelectorAll('.chat-day').forEach(el => el.remove());
-  let prev = null;
+  list.querySelectorAll('.chat-day, .chat-unread-line').forEach(el => el.remove());
+  let prev = null, lineDrawn = false;
   list.querySelectorAll('.chat-msg').forEach(el => {
     if (!prev || prev.dataset.day !== el.dataset.day) {
       list.insertBefore(dayDivider(new Date(el.querySelector('time').dateTime)), el);
       el.classList.remove('is-cont');
     } else {
       el.classList.toggle('is-cont', prev.dataset.user === el.dataset.user);
+    }
+    const id = Number(el.dataset.id);
+    if (!lineDrawn && id > READ_AT_ENTRY && id <= unreadUntil && el.dataset.user !== ME) {
+      const line = document.createElement('div');
+      line.className = 'chat-unread-line';
+      line.textContent = '여기서부터 안 읽은 메시지';
+      list.insertBefore(line, el);
+      el.classList.remove('is-cont');
+      lineDrawn = true;
     }
     prev = el;
   });
@@ -687,9 +710,17 @@ async function api(query) {
 
 async function loadLatest() {
   const messages = await api('');
+  unreadUntil = Math.max(0, ...messages.map(m => m.id));
   add(messages, 'bottom');
   $('chatMore').hidden = messages.length < 50;
   scrollToBottom();
+  // 안 읽은 메시지가 한 화면보다 많으면 그 줄부터 보여 준다 (내려가며 읽으면 읽음 처리)
+  const line = list.querySelector('.chat-unread-line');
+  if (line) {
+    const above = log.getBoundingClientRect().top - line.getBoundingClientRect().top;
+    if (above > 0) log.scrollTop -= above + 8;
+  }
+  markRead();
 }
 
 $('chatMore').addEventListener('click', async () => {
@@ -726,6 +757,8 @@ function connect() {
         if (stick) scrollToBottom();
       } catch { /* 다음 메시지가 오면 괜찮다 */ }
     }
+    readSent = Math.min(readSent, READ_AT_ENTRY);   // 끊기며 사라진 읽음 신호가 있을 수 있으니 다시 보낸다
+    markRead();
   });
   socket.addEventListener('message', e => {
     const data = JSON.parse(e.data);
@@ -736,6 +769,7 @@ function connect() {
       add([data.message], 'bottom');
       removeTypist(data.message.userId);   // 보냈으면 더 이상 입력 중이 아님
       if (stick) scrollToBottom();
+      markRead();
     } else if (data.type === 'edited') {
       markEdited(data.message);
     } else if (data.type === 'deleted') {
@@ -861,6 +895,7 @@ input.addEventListener('blur', () => {
 window.addEventListener('pagehide', stopMyTyping);
 // 탭을 다시 보면 끊긴 연결을 바로 다시 시도
 document.addEventListener('visibilitychange', () => {
+  markRead();
   if (!document.hidden && socket && socket.readyState === WebSocket.CLOSED && retryTimer && retry > 0) connect();
 });
 

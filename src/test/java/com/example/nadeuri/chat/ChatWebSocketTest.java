@@ -308,6 +308,66 @@ class ChatWebSocketTest {
         aWs.close();
     }
 
+    private WebSocketSession connectNotifications(String cookie, String origin, Inbox inbox) throws Exception {
+        WebSocketHttpHeaders headers = new WebSocketHttpHeaders();
+        if (cookie != null) headers.add("Cookie", cookie);
+        headers.add("Origin", origin);
+        return new StandardWebSocketClient()
+                .execute(inbox, headers, URI.create("ws://localhost:" + port + "/ws/notifications"))
+                .get(5, TimeUnit.SECONDS);
+    }
+
+    @Test
+    void 다른_화면에_있는_참여자에게_알림이_가고_읽으면_숫자가_사라진다() throws Exception {
+        User host = user("주최");
+        User a = user("참여자");
+        User outsider = user("구경꾼");
+        Gathering g = gathering(host);
+        gatherings.join(g.getId(), a.getId());
+
+        Inbox bell = new Inbox(), hostBell = new Inbox(), outsiderBell = new Inbox(), hostInbox = new Inbox();
+        String aCookie = sessionCookie(a), hostCookie = sessionCookie(host);
+        WebSocketSession bellWs = connectNotifications(aCookie, base(), bell);
+        WebSocketSession hostBellWs = connectNotifications(hostCookie, base(), hostBell);
+        WebSocketSession outsiderWs = connectNotifications(sessionCookie(outsider), base(), outsiderBell);
+        for (Inbox i : new Inbox[]{bell, hostBell, outsiderBell}) {
+            assertThat(json.readTree(i.messages.poll(5, TimeUnit.SECONDS)).path("rooms")).isEmpty();
+        }
+        WebSocketSession hostWs = connect(g.getPublicId(), hostCookie, base(), hostInbox);
+        for (int i = 0; i < 50 && handler.connectionCount(g.getId()) < 1; i++) Thread.sleep(20);
+
+        hostWs.sendMessage(new TextMessage("{\"content\":\"@참여자 어디예요?\"}"));
+        long id = json.readTree(hostInbox.messages.poll(5, TimeUnit.SECONDS)).path("message").path("id").asLong();
+        JsonNode got = json.readTree(bell.messages.poll(5, TimeUnit.SECONDS));
+        assertThat(got.path("type").asText()).isEqualTo("unread");
+        assertThat(got.path("rooms").get(0).path("count").asInt()).isEqualTo(1);
+        assertThat(got.path("rooms").get(0).path("mentioned").asBoolean()).isTrue();
+        assertThat(got.path("message").path("id").asLong()).isEqualTo(id);
+        assertThat(got.path("message").path("gatheringId").asText()).isEqualTo(g.getPublicId());
+        assertThat(got.path("message").path("nickname").asText()).isEqualTo("주최");
+        assertThat(got.path("message").path("mentioned").asBoolean()).isTrue();
+        assertThat(hostBell.messages.poll(300, TimeUnit.MILLISECONDS)).as("보낸 사람에게는 안 감").isNull();
+        assertThat(outsiderBell.messages.poll(300, TimeUnit.MILLISECONDS)).as("참여자가 아니면 안 감").isNull();
+
+        // 채팅방에서 읽으면 다른 화면의 숫자도 사라진다
+        Inbox aInbox = new Inbox();
+        WebSocketSession aWs = connect(g.getPublicId(), aCookie, base(), aInbox);
+        for (int i = 0; i < 50 && handler.connectionCount(g.getId()) < 2; i++) Thread.sleep(20);
+        aWs.sendMessage(new TextMessage("{\"type\":\"read\",\"id\":" + id + "}"));
+        JsonNode cleared = json.readTree(bell.messages.poll(5, TimeUnit.SECONDS));
+        assertThat(cleared.path("rooms")).isEmpty();
+        assertThat(cleared.has("message")).isFalse();
+
+        for (WebSocketSession s : new WebSocketSession[]{bellWs, hostBellWs, outsiderWs, hostWs, aWs}) s.close();
+    }
+
+    @Test
+    void 알림_연결도_로그인과_같은_출처가_필요하다() throws Exception {
+        String cookie = sessionCookie(user("회원"));
+        assertThatThrownBy(() -> connectNotifications(null, base(), new Inbox())).isNotNull();
+        assertThatThrownBy(() -> connectNotifications(cookie, "https://evil.example", new Inbox())).isNotNull();
+    }
+
     @Test
     void 참여자가_아니면_연결이_바로_끊긴다() throws Exception {
         Gathering g = gathering(user("주최"));

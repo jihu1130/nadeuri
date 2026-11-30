@@ -649,3 +649,42 @@ a.participant-name:hover, .review-author:hover { text-decoration: underline; }
 
 /* 닉네임이 같은 사람을 구분하는 숫자 4자리 (회원 프로필) */
 .user-tag { margin-left: 4px; color: var(--muted); font-size: .65em; font-weight: 600; }
+
+/* ===== 알림: 안 읽은 수 배지, 상단 종, 새 메시지 알림 (js/notifications.js) ===== */
+.topbar { position: relative; z-index: 20; }
+.unread-badge { display: inline-grid; min-width: 18px; height: 18px; flex: none; place-items: center; padding: 0 5px; border-radius: 999px; background: #c0432f; color: #fff; font-size: 11px; font-weight: 700; line-height: 1; white-space: nowrap; }
+.unread-badge.is-mention { background: #8a5d00; }
+.unread-badge[hidden] { display: none; }
+.chat-entry .unread-badge { margin-left: 6px; }
+.notify { position: relative; flex: none; }
+.notify-btn { position: relative; display: grid; width: 36px; height: 36px; place-items: center; padding: 0; border: 0; border-radius: 10px; background: none; color: #514e43; cursor: pointer; }
+.notify-btn:hover, .notify-btn[aria-expanded="true"] { background: var(--yellow-wash); }
+.notify-btn svg { width: 21px; height: 21px; }
+.notify-total { position: absolute; top: 0; right: -2px; }
+.notify-panel { position: absolute; top: calc(100% + 8px); right: 0; z-index: 30; width: min(320px, calc(100vw - 32px)); max-height: min(440px, 70vh); overflow-y: auto; padding: 14px; border: 1px solid var(--line); border-radius: 14px; background: #fff; box-shadow: 0 14px 36px rgba(60, 50, 20, .18); }
+.notify-panel[hidden] { display: none; }
+.notify-title { margin: 0 0 8px; font-size: 14px; font-weight: 750; }
+.notify-empty, .notify-help { margin: 6px 0; color: var(--muted); font-size: 12px; }
+.notify-list { margin: 0; padding: 0; list-style: none; }
+.notify-item { display: flex; align-items: center; gap: 10px; padding: 9px 8px; border-radius: 10px; color: var(--ink); }
+.notify-item:hover, .notify-item:focus-visible { background: var(--yellow-wash); }
+.notify-copy { display: grid; min-width: 0; flex: 1; gap: 2px; }
+.notify-copy strong, .notify-last { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notify-copy strong { font-size: 13px; }
+.notify-last { color: var(--muted); font-size: 12px; }
+.notify-desktop { margin-top: 8px; font-size: 12px; }
+.notify-toasts { position: fixed; top: 80px; right: 16px; z-index: 1100; display: grid; gap: 8px; width: min(320px, calc(100vw - 32px)); pointer-events: none; }
+.notify-toast { display: grid; gap: 3px; padding: 12px 14px; border: 1px solid var(--line); border-left: 4px solid var(--yellow); border-radius: 12px; background: #fff; box-shadow: 0 12px 30px rgba(60, 50, 20, .18); color: var(--ink); font-size: 13px; pointer-events: auto; }
+.notify-toast.is-mention { border-left-color: #8a5d00; background: var(--yellow-wash); }
+.notify-toast strong, .notify-toast span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 640px) {
+  .topbar { gap: 8px; }
+  .topbar .logo, .auth { flex: none; white-space: nowrap; }
+  .topbar .logo { gap: 7px; }
+  .topbar-right { gap: 6px; }
+  .notify-btn { width: 32px; height: 32px; }
+  .weather-chip { min-width: 0; gap: 4px; }
+  .weather-chip .weather-dot { display: none; }
+  .notify { position: static; }
+  .notify-panel { top: calc(100% + 4px); right: 12px; }
+}

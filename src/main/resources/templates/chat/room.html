@@ -13,7 +13,7 @@
   <div th:replace="~{fragments/auth :: auth}"></div>
 </header>
 
-<main class="chat-shell" th:attr="data-gathering-id=${g.publicId},data-me=${me}">
+<main class="chat-shell" th:attr="data-gathering-id=${g.publicId},data-me=${me},data-read-id=${readId}">
   <!--/* 채팅방 머리: 어느 모임인지, 상세로 돌아가기, 연결 상태 */-->
   <div class="chat-head">
     <a class="chat-back" th:href="@{/gatherings/{id}(id=${g.publicId})}" aria-label="모임 상세로 돌아가기">←</a>

@@ -10,6 +10,8 @@
     <span class="mine-title-row">
       <strong th:text="${g.title}">모임 이름</strong>
       <span class="status-badge" th:classappend="${st.cssClass}" th:text="${st.label}">모집 중</span>
+      <!--/* 안 읽은 채팅 수 (내 모임에서 js/notifications.js가 채움) */-->
+      <span class="unread-badge" th:attr="data-unread-room=${g.publicId}" hidden></span>
       <span class="review-todo" th:if="${past and reviewed != null and !reviewed.contains(g.id) and g.endAt.plusDays(reviewDays).isAfter(now)}">✍ 후기 남기기</span>
     </span>
     <span class="mine-meta" th:text="${#temporals.format(g.startAt, 'M월 d일 (E) HH:mm') + ' ~ '

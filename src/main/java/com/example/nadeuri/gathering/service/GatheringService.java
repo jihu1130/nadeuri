@@ -144,7 +144,7 @@ public class GatheringService {
         if (repository.incrementIfAvailable(id) == 0) {
             throw new IllegalStateException("모집 인원이 가득 찼습니다.");
         }
-        participantRepository.saveAndFlush(new Participant(id, userId, false));
+        participantRepository.saveAndFlush(new Participant(id, userId, false, chatMessageRepository.findLastId(id)));
     }
 
     /** 참여자 목록 (주최자 먼저) */

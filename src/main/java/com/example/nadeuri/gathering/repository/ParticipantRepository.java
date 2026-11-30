@@ -46,6 +46,16 @@ public interface ParticipantRepository extends JpaRepository<Participant, Long> 
     @Query("DELETE FROM Participant p WHERE p.gatheringId = :gatheringId")
     int deleteAllByGatheringId(@Param("gatheringId") Long gatheringId);
 
+    /**
+     * 채팅을 messageId까지 읽었다고 적는다. 뒤로 돌아가지는 않는다 (여러 탭에서 늦게 온 신호).
+     * @return 1이면 바뀜, 0이면 이미 더 읽었거나 참여자가 아님
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE Participant p SET p.chatReadId = :messageId "
+            + "WHERE p.gatheringId = :gatheringId AND p.userId = :userId AND p.chatReadId < :messageId")
+    int markChatRead(@Param("gatheringId") Long gatheringId, @Param("userId") Long userId,
+                     @Param("messageId") long messageId);
+
     /** 이 모임의 참여 기록 수 (주최자 포함) */
     long countByGatheringId(Long gatheringId);
 

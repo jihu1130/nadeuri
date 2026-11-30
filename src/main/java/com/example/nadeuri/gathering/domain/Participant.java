@@ -35,10 +35,20 @@ public class Participant {
 
     private LocalDateTime joinedAt;
 
+    /** 채팅을 어디까지 읽었는지 (chat_message.id). 이보다 뒤의 남의 메시지가 안 읽은 메시지 (V15) */
+    @Column(name = "chat_read_id", nullable = false)
+    private long chatReadId;
+
     public Participant(Long gatheringId, Long userId, boolean host) {
         this.gatheringId = gatheringId;
         this.userId = userId;
         this.host = host;
         this.joinedAt = Times.now();
+    }
+
+    /** 채팅이 이미 있는 모임에 참여: 참여하기 전 대화(chatReadId까지)는 읽은 것으로 친다 */
+    public Participant(Long gatheringId, Long userId, boolean host, long chatReadId) {
+        this(gatheringId, userId, host);
+        this.chatReadId = chatReadId;
     }
 }

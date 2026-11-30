@@ -41,6 +41,26 @@ public interface ChatMessageRepository extends JpaRepository<ChatMessage, Long> 
     List<ChatMessageView> findAfter(@Param("gatheringId") Long gatheringId, @Param("afterId") long afterId,
                                     Pageable limit);
 
+    /** 이 모임의 마지막 메시지 id. 메시지가 없으면 0 */
+    @Query("SELECT COALESCE(MAX(m.id), 0) FROM ChatMessage m WHERE m.gatheringId = :gatheringId")
+    long findLastId(@Param("gatheringId") Long gatheringId);
+
+    /**
+     * 회원의 안 읽은 메시지를 모임마다 센다 (내 메시지·지운 메시지 제외).
+     * 한 줄: [모임 공개 UUID, 모임 이름, 활동 태그, 안 읽은 수, 그중 나를 부른 수, 마지막 안 읽은 메시지 id]
+     */
+    @Query("""
+            SELECT g.publicId, g.title, g.tag, COUNT(m.id), COUNT(mm.userId), MAX(m.id)
+            FROM Participant p
+            JOIN Gathering g ON g.id = p.gatheringId
+            JOIN ChatMessage m ON m.gatheringId = p.gatheringId AND m.id > p.chatReadId
+                 AND m.userId <> :userId AND m.deletedAt IS NULL
+            LEFT JOIN ChatMessageMention mm ON mm.messageId = m.id AND mm.userId = :userId
+            WHERE p.userId = :userId
+            GROUP BY g.publicId, g.title, g.tag
+            """)
+    List<Object[]> countUnread(@Param("userId") Long userId);
+
     /** 모임을 지울 때: 그 모임 메시지들의 수정 기록 (메시지보다 먼저 지운다) */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM ChatMessageRevision r WHERE r.messageId IN "

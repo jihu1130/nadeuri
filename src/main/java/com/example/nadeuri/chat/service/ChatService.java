@@ -12,6 +12,7 @@ import com.example.nadeuri.chat.repository.ChatMessageMentionRepository;
 import com.example.nadeuri.chat.repository.ChatMessageRepository;
 import com.example.nadeuri.chat.repository.ChatMessageRevisionRepository;
 import com.example.nadeuri.gathering.domain.Gathering;
+import com.example.nadeuri.gathering.domain.Participant;
 import com.example.nadeuri.gathering.repository.GatheringRepository;
 import com.example.nadeuri.gathering.repository.ParticipantRepository;
 import com.example.nadeuri.user.domain.User;
@@ -87,6 +88,23 @@ public class ChatService {
                 .map(u -> new ChatMemberView(u.getPublicId(), u.getNickname(), u.getTag(), u.getProfileImageUrl()))
                 .sorted(Comparator.comparing(ChatMemberView::nickname))
                 .toList();
+    }
+
+    /** 이 방에서 어디까지 읽었는지 (메시지 id). 참여자가 아니면 0 */
+    public long readId(Long gatheringId, Long userId) {
+        return participantRepository.findByGatheringIdAndUserId(gatheringId, userId)
+                .map(Participant::getChatReadId).orElse(0L);
+    }
+
+    /**
+     * messageId까지 읽었다고 적는다. 방의 마지막 메시지보다 큰 번호는 마지막 메시지로 본다
+     * (아직 오지 않은 메시지를 미리 읽은 것으로 만들지 못하게).
+     * @return 읽은 위치가 앞으로 갔으면 true
+     */
+    @Transactional
+    public boolean markRead(Long gatheringId, Long userId, long messageId) {
+        long last = repository.findLastId(gatheringId);
+        return participantRepository.markChatRead(gatheringId, userId, Math.min(messageId, last)) == 1;
     }
 
     private void checkCanChat(Long gatheringId, Long userId) {
