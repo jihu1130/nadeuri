@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>이야기 - 나들이</title>
+  <link rel="stylesheet" th:href="@{/css/app.css}">
+  <link rel="stylesheet" th:href="@{/css/post.css}">
+</head>
+<body class="form-page">
+<header class="topbar">
+  <a href="/" class="logo"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 10.2c0 5.1-7 11-7 11s-7-5.9-7-11a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.4" fill="currentColor" stroke="none"/></svg></span><span>나들이</span></a>
+  <div th:replace="~{fragments/auth :: auth}"></div>
+</header>
+
+<div class="container post-container">
+  <div class="flash" th:if="${message}" th:text="${message}"></div>
+  <div class="page-heading post-heading">
+    <div><p class="eyebrow">이야기</p><h1>나들이 이야기</h1></div>
+    <a class="btn" th:href="@{/posts/new(category=${category})}">글쓰기</a>
+  </div>
+  <nav class="post-tabs" aria-label="글 종류">
+    <a th:href="@{/posts(author=${author},q=${q})}" th:classappend="${category == null} ? 'is-on'" th:attr="aria-current=${category == null ? 'page' : null}">전체</a>
+    <a th:each="c : ${categories}" th:href="@{/posts(category=${c.name()},author=${author},q=${q})}" th:text="${c.label}"
+       th:classappend="${category == c} ? 'is-on'" th:attr="aria-current=${category == c ? 'page' : null}">종류</a>
+  </nav>
+  <form class="inline-form post-search" method="get" th:action="@{/posts}" role="search">
+    <input type="hidden" name="category" th:if="${category}" th:value="${category.name()}">
+    <input type="hidden" name="author" th:if="${author}" th:value="${author}">
+    <label class="visually-hidden" for="q">검색</label>
+    <input id="q" name="q" type="search" maxlength="50" placeholder="제목·내용·장소 검색" th:value="${q}">
+    <button class="btn secondary" type="submit">검색</button>
+  </form>
+  <p class="post-author-filter" th:if="${author}">한 사람의 글만 보고 있어요. <a th:href="@{/posts(category=${category?.name()})}">모두 보기</a></p>
+  <p class="card mine-empty" th:if="${result.rows.isEmpty()}" th:text="${q.isEmpty()} ? '아직 글이 없어요. 첫 이야기를 남겨 보세요.' : '찾는 글이 없어요.'">글이 없어요.</p>
+  <ul class="post-grid">
+    <li th:each="r : ${result.rows}" th:with="p=${r.post}">
+      <a class="post-card" th:href="@{/posts/{id}(id=${p.publicId})}" th:classappend="${p.sold} ? 'is-sold'">
+        <img th:if="${r.photo}" th:src="${r.photo}" alt="" loading="lazy">
+        <span class="post-card-body">
+          <span class="post-badges"><span class="status-badge" th:text="${p.category.label}">종류</span>
+            <span class="status-badge" th:if="${p.tradeStatus}" th:text="${p.tradeStatus.label}">판매 중</span>
+            <span class="visibility-chip" th:if="${p.visibility.name() != 'PUBLIC'}" th:text="${'🔒 ' + p.visibility.label}">친구만</span></span>
+          <strong th:text="${p.title}">제목</strong>
+          <span class="post-price" th:if="${p.trade}" th:text="${p.priceLabel()}">가격</span>
+          <span class="review-stars" th:if="${p.rating}" th:text="${p.stars()}" th:attr="aria-label=${'별점 ' + p.rating + '점'}">★★★★★</span>
+          <span class="post-excerpt" th:text="${p.content}">내용</span>
+          <span class="post-meta"><span th:if="${p.placeName}" th:text="${'📍 ' + p.placeName}">장소</span>
+            <span th:text="${r.author.nickname + ' · ' + #temporals.format(p.createdAt, 'M월 d일')}">글쓴이</span>
+            <span th:text="${'♥ ' + r.likes + ' 💬 ' + r.comments}">♥ 0</span></span>
+        </span>
+      </a>
+    </li>
+  </ul>
+  <nav class="post-pages" aria-label="쪽 이동" th:if="${result.page > 0 or result.hasNext}">
+    <a class="btn secondary" th:if="${result.page > 0}" th:href="@{/posts(category=${category?.name()},author=${author},q=${q},page=${result.page - 1})}">이전</a>
+    <a class="btn secondary" th:if="${result.hasNext}" th:href="@{/posts(category=${category?.name()},author=${author},q=${q},page=${result.page + 1})}">다음</a>
+  </nav>
+</div>
+</body>
+</html>

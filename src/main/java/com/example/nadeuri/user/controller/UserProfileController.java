@@ -1,5 +1,7 @@
 package com.example.nadeuri.user.controller;
 
+import com.example.nadeuri.dm.service.DmService;
+import com.example.nadeuri.friend.service.FriendService;
 import com.example.nadeuri.global.security.LoginUser;
 import com.example.nadeuri.global.util.Times;
 import com.example.nadeuri.review.service.ReviewService;
@@ -22,11 +24,17 @@ public class UserProfileController {
 
     private final PublicProfileService profileService;
     private final UserBlockService blockService;
+    private final FriendService friendService;
+    private final DmService dmService;
 
     @GetMapping("/users/{publicId}")
     public String view(@PathVariable("publicId") UUID publicId, Model model, @AuthenticationPrincipal LoginUser viewer) {
         PublicProfile pp = profileService.view(publicId, viewer == null ? null : viewer.getId());
         model.addAttribute("pp", pp);
+        if (viewer != null && !pp.self()) {
+            model.addAttribute("friendState", friendService.state(viewer.getId(), pp.user().getId()));
+            model.addAttribute("canMessage", dmService.canSend(viewer.getId(), pp.user().getId()));
+        }
         model.addAttribute("blocked", viewer != null && blockService.isBlocked(viewer.getId(), pp.user().getId()));
         model.addAttribute("now", Times.now());              // 모임 줄의 상태 배지
         model.addAttribute("reviewDays", ReviewService.WINDOW_DAYS);

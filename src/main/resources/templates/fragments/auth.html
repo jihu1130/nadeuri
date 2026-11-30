@@ -10,6 +10,7 @@
            referrerpolicy="no-referrer">
       <span class="nickname" th:text="${loginUser.nickname}">닉네임</span>
     </a>
+    <a th:href="@{/posts}" class="link-btn">이야기</a>
     <!--/* 알림: 안 읽은 채팅 (js/notifications.js가 채움) */-->
     <div class="notify" id="notify">
       <button type="button" class="notify-btn" id="notifyBtn" aria-expanded="false" aria-controls="notifyPanel" aria-label="알림">
@@ -42,14 +43,23 @@
         </footer>
       </section>
     </div>
-    <a th:href="@{/me/gatherings}" class="link-btn">내 모임</a>
-    <!-- 로그아웃은 CSRF 토큰이 필요해서 POST 폼으로 보낸다 (th:action이 토큰을 자동으로 넣음) -->
-    <form method="post" th:action="@{/logout}" class="inline">
-      <button type="submit" class="link-btn">로그아웃</button>
-    </form>
+    <details class="auth-menu">
+      <summary class="link-btn">메뉴</summary>
+      <div class="auth-menu-panel">
+        <a th:href="@{/me/gatherings}">내 모임</a>
+        <a th:href="@{/messages}">개인 채팅</a>
+        <a th:href="@{/friends}">친구</a>
+        <a th:href="@{/me/profile}">프로필 설정</a>
+        <!--/* 로그아웃은 CSRF 토큰이 필요해서 POST 폼으로 보낸다 (th:action이 토큰을 자동으로 넣음) */-->
+        <form method="post" th:action="@{/logout}" class="inline">
+          <button type="submit">로그아웃</button>
+        </form>
+      </div>
+    </details>
     <script th:src="@{/js/notifications.js}" defer></script>
   </th:block>
   <th:block th:unless="${loginUser}">
+    <a th:href="@{/posts}" class="link-btn">이야기</a>
     <a th:href="@{/login}" class="link-btn">로그인</a>
     <a th:href="@{/signup}" class="btn btn-sm">회원가입</a>
   </th:block>

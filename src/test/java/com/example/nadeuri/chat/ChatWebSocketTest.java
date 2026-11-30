@@ -56,6 +56,7 @@ class ChatWebSocketTest {
     @Autowired ChatWebSocketHandler handler;
     @Autowired com.example.nadeuri.chat.service.ChatService chat;
     @Autowired com.example.nadeuri.user.service.UserBlockService blocks;
+    @Autowired com.example.nadeuri.dm.service.DmService dm;
     final ObjectMapper json = new ObjectMapper();
     final HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
 
@@ -460,6 +461,33 @@ class ChatWebSocketTest {
         assertThat(json.readTree(bell.messages.poll(5, TimeUnit.SECONDS)).path("message").path("mentioned").asBoolean()).isTrue();
         bellWs.close();
         hostWs.close();
+    }
+
+    @Test
+    void 개인_채팅은_두_사람_화면에만_바로_가고_받는_사람에게_알린다() throws Exception {
+        User a = user("보낸이");
+        User b = user("받는이");
+        User c = user("남");
+        users.changeDmPolicy(b.getId(), com.example.nadeuri.user.domain.DmPolicy.ANYONE);
+        Inbox aBell = new Inbox(), bBell = new Inbox(), cBell = new Inbox();
+        WebSocketSession aWs = connectNotifications(sessionCookie(a), base(), aBell);
+        WebSocketSession bWs = connectNotifications(sessionCookie(b), base(), bBell);
+        WebSocketSession cWs = connectNotifications(sessionCookie(c), base(), cBell);
+        for (Inbox i : new Inbox[]{aBell, bBell, cBell}) i.messages.poll(5, TimeUnit.SECONDS);
+
+        var room = dm.openWith(a.getId(), java.util.UUID.fromString(b.getPublicId()));
+        dm.send(a.getId(), java.util.UUID.fromString(room.getPublicId()), "안녕하세요");
+        for (Inbox i : new Inbox[]{aBell, bBell}) {
+            JsonNode got = json.readTree(i.messages.poll(5, TimeUnit.SECONDS));
+            assertThat(got.path("type").asText()).isEqualTo("dm");
+            assertThat(got.path("message").path("content").asText()).isEqualTo("안녕하세요");
+        }
+        JsonNode alert = json.readTree(bBell.messages.poll(5, TimeUnit.SECONDS));
+        assertThat(alert.path("rooms").get(0).path("url").asText()).isEqualTo("/messages/" + room.getPublicId());
+        assertThat(alert.path("message").path("nickname").asText()).isEqualTo("보낸이");
+        assertThat(aBell.messages.poll(300, TimeUnit.MILLISECONDS)).isNull();
+        assertThat(cBell.messages.poll(300, TimeUnit.MILLISECONDS)).isNull();
+        for (WebSocketSession s : new WebSocketSession[]{aWs, bWs, cWs}) s.close();
     }
 
     @Test

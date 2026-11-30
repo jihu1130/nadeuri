@@ -2,6 +2,8 @@ package com.example.nadeuri.notification.service;
 
 import com.example.nadeuri.chat.domain.ChatMessage;
 import com.example.nadeuri.chat.repository.ChatMessageRepository;
+import com.example.nadeuri.dm.repository.DmMessageRepository;
+import com.example.nadeuri.dm.repository.DmRoomRepository;
 import com.example.nadeuri.gathering.domain.ActivityTag;
 import com.example.nadeuri.gathering.domain.ChatNotify;
 import com.example.nadeuri.notification.dto.UnreadRoom;
@@ -11,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -25,9 +28,27 @@ public class UnreadService {
 
     private final ChatMessageRepository messageRepository;
     private final UserRepository userRepository;
+    private final DmRoomRepository dmRoomRepository;
+    private final DmMessageRepository dmMessageRepository;
 
     /** 안 읽은 메시지가 있는 방들. 나를 부른 방 먼저, 그다음 최근 순 */
     public List<UnreadRoom> rooms(Long userId) {
+        List<UnreadRoom> all = new ArrayList<>(gatheringRooms(userId));
+        all.addAll(dmRooms(userId));
+        all.sort(Comparator.comparing(UnreadRoom::mentioned).thenComparing(UnreadRoom::lastAt).reversed());
+        return all;
+    }
+
+    /** 안 읽은 개인 채팅 */
+    private List<UnreadRoom> dmRooms(Long userId) {
+        return dmRoomRepository.countUnread(userId).stream()
+                .flatMap(r -> dmMessageRepository.findById((Long) r[3]).stream().map(m -> new UnreadRoom(
+                        (String) r[0], "/messages/" + r[0], (String) r[1], "✉️", (Long) r[2], false,
+                        ChatNotify.ALL, (Long) r[2], (String) r[1], m.getContent(), m.getCreatedAt())))
+                .toList();
+    }
+
+    private List<UnreadRoom> gatheringRooms(Long userId) {
         List<Object[]> rows = messageRepository.countUnread(userId);
         if (rows.isEmpty()) return List.of();
         Map<Long, ChatMessage> last = messageRepository.findAllById(rows.stream().map(r -> (Long) r[5]).toList())
@@ -38,11 +59,10 @@ public class UnreadService {
                 .filter(r -> last.containsKey((Long) r[5]))
                 .map(r -> {
                     ChatMessage m = last.get((Long) r[5]);
-                    return new UnreadRoom((String) r[0], (String) r[1], ((ActivityTag) r[2]).getEmoji(),
+                    return new UnreadRoom((String) r[0], "/gatherings/" + r[0] + "/chat", (String) r[1], ((ActivityTag) r[2]).getEmoji(),
                             (Long) r[3], (Long) r[4] > 0, (ChatNotify) r[6], alertCount((ChatNotify) r[6], (Long) r[3], (Long) r[4]),
                             names.get(m.getUserId()), m.getContent(), m.getCreatedAt());
                 })
-                .sorted(Comparator.comparing(UnreadRoom::mentioned).thenComparing(UnreadRoom::lastAt).reversed())
                 .toList();
     }
 

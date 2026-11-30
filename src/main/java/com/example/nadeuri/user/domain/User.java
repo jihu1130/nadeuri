@@ -77,6 +77,12 @@ public class User {
     @Column(name = "joined_visibility", nullable = false, length = 20)
     private Visibility joinedVisibility = Visibility.MEMBERS;
 
+    /** 개인 채팅을 누구에게서 받을지 (V19). 모르는 사람의 메시지가 갑자기 오지 않게 처음에는 친구만 */
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(name = "dm_policy", nullable = false, length = 20)
+    private DmPolicy dmPolicy = DmPolicy.FRIENDS;
+
     private LocalDateTime createdAt;
 
     private LocalDateTime lastLoginAt;
@@ -151,6 +157,10 @@ public class User {
     public void changeVisibility(Visibility hosted, Visibility joined) {
         this.hostedVisibility = hosted;
         this.joinedVisibility = joined;
+    }
+
+    public void changeDmPolicy(DmPolicy dmPolicy) {
+        this.dmPolicy = dmPolicy;
     }
 
     public void markLoggedIn() {

@@ -1,7 +1,11 @@
 package com.example.nadeuri.user.service;
 
 import com.example.nadeuri.gathering.service.GatheringService;
+import com.example.nadeuri.dm.service.DmService;
+import com.example.nadeuri.friend.service.FriendService;
 import com.example.nadeuri.notification.service.NotificationService;
+import com.example.nadeuri.post.service.PostService;
+import com.example.nadeuri.user.domain.DmPolicy;
 import com.example.nadeuri.review.service.ReviewService;
 import com.example.nadeuri.user.domain.User;
 import com.example.nadeuri.user.domain.Visibility;
@@ -31,6 +35,9 @@ public class UserService {
     private final ReviewService reviewService;
     private final NotificationService notificationService;
     private final UserBlockService userBlockService;
+    private final FriendService friendService;
+    private final DmService dmService;
+    private final PostService postService;
 
     /** 소셜 로그인(카카오, 구글) 성공 시: 처음이면 가입, 이미 있으면 프로필만 갱신 */
     @Transactional
@@ -84,9 +91,18 @@ public class UserService {
         reviewService.removeAllFor(userId);   // 남의 모임에 쓴 후기, 보내고 받은 "또 만나요"
         notificationService.removeAllFor(userId);
         userBlockService.removeAllFor(userId);
+        postService.removeAllFor(userId);
+        friendService.removeAllFor(userId);
+        dmService.removeAllFor(userId);   // 개인 채팅은 상대 쪽에서도 사라진다
         rememberMeTokens.removeAll(userId);
         repository.delete(user);
         profileImageStorage.deleteIfOwned(user.getProfileImageUrl());
+    }
+
+    /** 프로필 설정: 개인 채팅을 누구에게서 받을지 */
+    @Transactional
+    public void changeDmPolicy(Long userId, DmPolicy policy) {
+        get(userId).changeDmPolicy(policy);
     }
 
     /** 프로필 설정: 활동 기록 공개 범위 (연 모임, 참여한 모임) */

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>친구 - 나들이</title>
+  <link rel="stylesheet" th:href="@{/css/app.css}">
+</head>
+<body class="form-page">
+<header class="topbar">
+  <a href="/" class="logo"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 10.2c0 5.1-7 11-7 11s-7-5.9-7-11a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.4" fill="currentColor" stroke="none"/></svg></span><span>나들이</span></a>
+  <div th:replace="~{fragments/auth :: auth}"></div>
+</header>
+
+<div class="container">
+  <div class="flash" th:if="${message}" th:text="${message}"></div>
+  <div class="page-heading"><p class="eyebrow">친구</p><h1>친구</h1></div>
+
+  <section class="card" aria-labelledby="addTitle">
+    <h2 class="section-title" id="addTitle">친구 추가</h2>
+    <div class="errors" th:if="${friendError}"><p th:text="${friendError}"></p></div>
+    <form method="post" th:action="@{/friends/add}">
+      <label class="visually-hidden" for="handle">닉네임과 번호</label>
+      <div class="inline-form"><input id="handle" name="handle" required maxlength="60" placeholder="닉네임#번호 (예: 하늘#0427)" th:value="${handle}">
+      <button class="btn" type="submit">요청</button></div>
+      <p class="field-help">번호는 그 사람의 프로필에 있어요. 모임 참여자의 프로필에서 바로 요청할 수도 있어요.</p>
+    </form>
+  </section>
+
+  <section class="card" aria-labelledby="receivedTitle" th:unless="${received.isEmpty()}">
+    <h2 class="section-title" id="receivedTitle" th:text="${'받은 요청 ' + received.size()}">받은 요청</h2>
+    <ul class="person-list">
+      <li th:each="u : ${received}">
+        <img th:if="${u.profileImageUrl}" th:src="${u.profileImageUrl}" class="participant-avatar" alt="" referrerpolicy="no-referrer">
+        <span th:unless="${u.profileImageUrl}" class="participant-avatar initial" aria-hidden="true" th:text="${#strings.substring(u.nickname, 0, 1)}">나</span>
+        <a class="person-name" th:href="@{/users/{id}(id=${u.publicId})}"><span th:text="${u.nickname}">닉네임</span><small class="user-tag" th:text="${'#' + u.tag}">#0000</small></a>
+        <form method="post" th:action="@{/users/{id}/friend/accept(id=${u.publicId})}"><button class="btn btn-sm" type="submit">수락</button></form>
+        <form method="post" th:action="@{/users/{id}/friend/remove(id=${u.publicId})}"><button class="link-btn" type="submit">거절</button></form>
+      </li>
+    </ul>
+  </section>
+
+  <section class="card" aria-labelledby="friendsTitle">
+    <h2 class="section-title" id="friendsTitle" th:text="${'내 친구 ' + friends.size()}">내 친구</h2>
+    <p class="mine-empty" th:if="${friends.isEmpty()}">아직 친구가 없어요.</p>
+    <ul class="person-list" th:unless="${friends.isEmpty()}">
+      <li th:each="u : ${friends}">
+        <img th:if="${u.profileImageUrl}" th:src="${u.profileImageUrl}" class="participant-avatar" alt="" referrerpolicy="no-referrer">
+        <span th:unless="${u.profileImageUrl}" class="participant-avatar initial" aria-hidden="true" th:text="${#strings.substring(u.nickname, 0, 1)}">나</span>
+        <a class="person-name" th:href="@{/users/{id}(id=${u.publicId})}"><span th:text="${u.nickname}">닉네임</span><small class="user-tag" th:text="${'#' + u.tag}">#0000</small></a>
+        <form method="post" th:action="@{/users/{id}/message(id=${u.publicId})}"><button class="btn secondary btn-sm" type="submit">메시지</button></form>
+        <form method="post" th:action="@{/users/{id}/friend/remove(id=${u.publicId})}"
+              th:attr="data-confirm=${u.nickname + '님과 친구를 끊을까요? 상대에게는 알리지 않아요.'}"><button class="link-btn danger" type="submit">끊기</button></form>
+      </li>
+    </ul>
+  </section>
+
+  <section class="card" aria-labelledby="sentTitle" th:unless="${sent.isEmpty()}">
+    <h2 class="section-title" id="sentTitle" th:text="${'보낸 요청 ' + sent.size()}">보낸 요청</h2>
+    <ul class="person-list">
+      <li th:each="u : ${sent}">
+        <img th:if="${u.profileImageUrl}" th:src="${u.profileImageUrl}" class="participant-avatar" alt="" referrerpolicy="no-referrer">
+        <span th:unless="${u.profileImageUrl}" class="participant-avatar initial" aria-hidden="true" th:text="${#strings.substring(u.nickname, 0, 1)}">나</span>
+        <a class="person-name" th:href="@{/users/{id}(id=${u.publicId})}"><span th:text="${u.nickname}">닉네임</span><small class="user-tag" th:text="${'#' + u.tag}">#0000</small></a>
+        <form method="post" th:action="@{/users/{id}/friend/remove(id=${u.publicId})}"><button class="link-btn" type="submit">요청 취소</button></form>
+      </li>
+    </ul>
+  </section>
+</div>
+<script th:src="@{/js/confirm.js}"></script>
+</body>
+</html>

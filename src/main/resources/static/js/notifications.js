@@ -12,7 +12,8 @@
   if (!root) return;
   const btn = $('notifyBtn'), panel = $('notifyPanel'), list = $('notifyList');
   const desktopBtn = $('notifyDesktop'), help = $('notifyHelp');
-  const HERE = document.querySelector('.chat-shell')?.dataset.gatheringId || null;
+  const shellData = document.querySelector('.chat-shell')?.dataset;
+  const HERE = shellData?.gatheringId || shellData?.dmRoom || null;   // 보고 있는 채팅방
   const TITLE = document.title;
   const DESKTOP_KEY = 'nadeuri.desktopNotify', TOAST_KEY = 'nadeuri.lastToast';
   let rooms = [], alerts = [], alertUnread = 0, socket = null, failures = 0, timer = null;
@@ -21,7 +22,7 @@
     get(k) { try { return localStorage.getItem(k); } catch { return null; } },
     set(k, v) { try { localStorage.setItem(k, v); } catch { /* 저장이 막힌 브라우저 */ } },
   };
-  const chatUrl = id => `/gatherings/${encodeURIComponent(id)}/chat`;
+  const chatUrl = id => rooms.find(r => r.gatheringId === id)?.url ?? '/me/gatherings';
   const label = n => (n > 99 ? '99+' : String(n));
   const el = (tag, cls, text) => {
     const x = document.createElement(tag);
@@ -55,7 +56,7 @@
     list.textContent = '';
     shown.forEach(r => {
       const a = el('a', 'notify-item');
-      a.href = chatUrl(r.gatheringId);
+      a.href = r.url;
       const copy = el('span', 'notify-copy');
       copy.append(el('strong', '', `${r.emoji} ${r.title}`),
         el('span', 'notify-last', `${r.lastNickname || '알 수 없음'}: ${r.lastContent}`));
@@ -243,9 +244,14 @@
     timer = null;
     const ws = new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}/ws/notifications`);
     socket = ws;
+    ws.addEventListener('open', () => document.dispatchEvent(new CustomEvent('nadeuri:online')));
     ws.addEventListener('message', e => {
       failures = 0;
       const data = JSON.parse(e.data);
+      if (data.type === 'dm') {   // 개인 채팅 화면(dm-room.js)이 받는다
+        document.dispatchEvent(new CustomEvent('nadeuri:dm', { detail: data }));
+        return;
+      }
       if (data.type !== 'unread') return;
       rooms = data.rooms;
       alerts = data.alerts;
@@ -257,6 +263,7 @@
     ws.addEventListener('close', e => {
       if (socket !== ws) return;
       socket = null;
+      document.dispatchEvent(new CustomEvent('nadeuri:offline'));
       if (e.code === 1008) return;   // 로그아웃·세션 만료
       failures++;
       if (failures <= 8) timer = setTimeout(connect, Math.min(60, 2 ** failures) * 1000);
@@ -269,4 +276,14 @@
   // 뒤로 가기로 되살아난 화면은 연결이 끊겨 있을 수 있다
   window.addEventListener('pageshow', e => { if (e.persisted && (!socket || socket.readyState > 1)) connect(); });
   connect();
+
+  /* ----- 상단 메뉴: 바깥을 누르거나 Esc로 닫기 ----- */
+  const menu = document.querySelector('.auth-menu');
+  document.addEventListener('click', e => { if (menu?.open && !menu.contains(e.target)) menu.open = false; });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && menu?.open) {
+      menu.open = false;
+      menu.querySelector('summary').focus();
+    }
+  });
 })();

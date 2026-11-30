@@ -1,5 +1,6 @@
 package com.example.nadeuri.user.service;
 
+import com.example.nadeuri.friend.repository.FriendshipRepository;
 import com.example.nadeuri.notification.dto.NotificationChanged;
 import com.example.nadeuri.user.domain.User;
 import com.example.nadeuri.user.domain.UserBlock;
@@ -17,6 +18,8 @@ import java.util.UUID;
 /**
  * 사용자 차단. 차단하면 모든 채팅방에서 그 사람의 메시지·입력 중 표시·멘션·알림이 나에게 오지 않는다.
  * 한쪽 방향이고 상대에게 알리지 않는다. 상대는 내 글을 계속 볼 수 있다.
+ * 이야기 글과 댓글도 보이지 않고, 차단한 사이에는 댓글과 거래 문의도 할 수 없다.
+ * 친구였으면 친구에서도 빠지고, 서로 개인 채팅과 친구 요청을 보낼 수 없다.
  * 모임 참여나 모임 소식(참여·후기)은 막지 않는다.
  */
 @Service
@@ -26,6 +29,7 @@ public class UserBlockService {
 
     private final UserBlockRepository blocks;
     private final UserRepository users;
+    private final FriendshipRepository friendships;
     private final ApplicationEventPublisher events;
 
     /**
@@ -43,6 +47,7 @@ public class UserBlockService {
         users.lockById(userId);
         if (blocks.existsById(new UserBlock.Key(userId, target.getId()))) return;
         blocks.save(new UserBlock(userId, target.getId()));
+        friendships.deletePair(Math.min(userId, target.getId()), Math.max(userId, target.getId()));   // 친구·친구 요청도 끝난다
         events.publishEvent(new NotificationChanged(userId, null));   // 안 읽은 수에서 그 사람 글을 뺀다
     }
 

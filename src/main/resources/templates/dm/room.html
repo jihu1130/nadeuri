@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>개인 채팅 - 나들이</title>
+  <link rel="stylesheet" th:href="@{/css/app.css}">
+  <link rel="stylesheet" th:href="@{/css/chat.css}">
+</head>
+<body class="chat-page">
+<header class="topbar">
+  <a href="/" class="logo"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 10.2c0 5.1-7 11-7 11s-7-5.9-7-11a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.4" fill="currentColor" stroke="none"/></svg></span><span>나들이</span></a>
+  <div th:replace="~{fragments/auth :: auth}"></div>
+</header>
+
+<main class="chat-shell" th:attr="data-dm-room=${room.publicId},data-me=${me}">
+  <div class="chat-head">
+    <a class="chat-back" th:href="@{/messages}" aria-label="개인 채팅 목록으로">←</a>
+    <div class="chat-head-copy">
+      <strong><a th:href="@{/users/{id}(id=${other.publicId})}" th:text="${other.nickname}">닉네임</a><small class="user-tag" th:text="${'#' + other.tag}">#0000</small></strong>
+    </div>
+    <span class="chat-conn" id="dmConn" role="status" hidden>연결 끊김</span>
+  </div>
+  <div class="chat-log" id="dmLog" aria-live="polite" aria-label="메시지">
+    <button type="button" class="chat-more" id="dmMore" hidden>이전 메시지 더 보기</button>
+    <p class="chat-empty" id="dmEmpty" hidden>아직 메시지가 없어요.</p>
+    <div id="dmList"></div>
+  </div>
+  <form class="chat-form" id="dmForm" autocomplete="off" th:if="${canSend}">
+    <label class="visually-hidden" for="dmInput">메시지</label>
+    <textarea id="dmInput" rows="1" maxlength="500" placeholder="메시지 입력"></textarea>
+    <button class="btn" type="submit" id="dmSend" disabled>보내기</button>
+  </form>
+  <p class="chat-closed" th:unless="${canSend}" th:text="${unavailable}">지금은 보낼 수 없어요.</p>
+  <p class="chat-error" id="dmError" role="alert" hidden></p>
+</main>
+
+<script th:src="@{/js/confirm.js}"></script>
+<script th:src="@{/js/dm-room.js}"></script>
+</body>
+</html>

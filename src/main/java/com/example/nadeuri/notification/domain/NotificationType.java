@@ -13,7 +13,15 @@ public enum NotificationType {
     /** 내가 연 모임에 새 후기 (모임장에게) */
     REVIEWED("⭐"),
     /** 참여한 모임이 끝나기 전에 없어짐 (참여자에게) */
-    DELETED("🚫");
+    DELETED("🚫"),
+    /** 친구 요청을 받음 */
+    FRIEND_REQUESTED("💌"),
+    /** 내 친구 요청을 받아 줌 */
+    FRIEND_ACCEPTED("🤝"),
+    /** 이야기 글에 함께한 사람으로 태그됨 */
+    TAGGED("🏷️"),
+    /** 내 이야기 글에 댓글 */
+    COMMENTED("💬");
 
     private final String emoji;
 

@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title th:text="${editId == null} ? '글쓰기 - 나들이' : '글 고치기 - 나들이'">글쓰기 - 나들이</title>
+  <link rel="stylesheet" th:href="@{/css/app.css}">
+  <link rel="stylesheet" th:href="@{/css/post.css}">
+</head>
+<body class="form-page">
+<header class="topbar">
+  <a href="/" class="logo"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 10.2c0 5.1-7 11-7 11s-7-5.9-7-11a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.4" fill="currentColor" stroke="none"/></svg></span><span>나들이</span></a>
+  <div th:replace="~{fragments/auth :: auth}"></div>
+</header>
+
+<div class="container">
+  <div class="page-heading"><p class="eyebrow">이야기</p><h1 th:text="${editId == null} ? '글쓰기' : '글 고치기'">글쓰기</h1></div>
+  <div class="errors" th:if="${errors}"><p th:each="e : ${errors}" th:text="${e}"></p></div>
+  <form method="post" class="card" id="postForm" enctype="multipart/form-data"
+        th:action="${editId != null} ? @{/posts/{id}/edit(id=${editId})} : @{/posts}" th:attr="data-photo-max=${photoMax},data-me=${me}">
+    <fieldset class="post-field">
+      <legend>글 종류</legend>
+      <div class="segmented" th:if="${editId == null}">
+        <th:block th:each="c : ${categories}">
+          <input type="radio" name="category" th:id="${'cat-' + c.name()}" th:value="${c.name()}" th:checked="${f.category == c}"><label th:for="${'cat-' + c.name()}" th:text="${c.label}">종류</label>
+        </th:block>
+      </div>
+      <th:block th:if="${editId != null}"><input type="hidden" name="category" th:value="${f.category?.name()}"><span class="status-badge" th:text="${f.category?.label}">종류</span></th:block>
+    </fieldset>
+
+    <label for="title">제목</label>
+    <input id="title" name="title" required maxlength="100" th:value="${f.title}">
+
+    <!--/* 공간 소개·후기: 다녀온 모임과 함께한 사람 */-->
+    <div data-for="PLACE REVIEW">
+      <label for="gathering">다녀온 모임 <span class="label-optional">(선택)</span></label>
+      <select id="gathering" name="gathering">
+        <option value="">모임 없이 쓰기</option>
+        <option th:each="g : ${gatherings}" th:value="${g.publicId}" th:selected="${g.publicId == f.gathering}"
+                th:text="${g.tag.emoji + ' ' + g.title + ' · ' + #temporals.format(g.startAt, 'M월 d일')}">모임</option>
+      </select>
+      <p class="field-help">내가 참여했고 이미 시작한 모임만 나와요.</p>
+      <fieldset class="post-field" id="tagField" hidden th:attr="data-selected=${f.tags != null ? #strings.listJoin(f.tags, ',') : ''}">
+        <legend>함께한 사람 태그 <span class="label-optional">(선택, 10명까지)</span></legend>
+        <div id="tagList"></div>
+        <p class="field-help">태그한 사람에게 알림이 가고, 그 사람이 스스로 뺄 수 있어요. 나만 보기 글에는 태그되지 않아요.</p>
+      </fieldset>
+    </div>
+
+    <label for="placeName">장소 <span class="label-optional">(모임을 고르면 비워도 돼요)</span></label>
+    <input id="placeName" name="placeName" maxlength="100" placeholder="예) 여의도 한강공원 / 거래할 동네" th:value="${f.placeName}">
+
+    <fieldset class="post-field" data-for="REVIEW">
+      <legend>별점</legend>
+      <div class="segmented">
+        <th:block th:each="n : ${#numbers.sequence(1, 5)}">
+          <input type="radio" name="rating" th:id="${'rating' + n}" th:value="${n}" th:checked="${f.rating == n}"><label th:for="${'rating' + n}" th:text="${'★ ' + n}">★ 1</label>
+        </th:block>
+      </div>
+    </fieldset>
+
+    <div data-for="TRADE">
+      <label for="price">가격(원)</label>
+      <input id="price" name="price" type="number" inputmode="numeric" min="0" max="10000000" step="1" placeholder="나눔이면 0" th:value="${f.price}">
+      <label for="tradeStatus" th:if="${editId != null}">거래 상태</label>
+      <select id="tradeStatus" name="tradeStatus" th:if="${editId != null}">
+        <option th:each="s : ${statuses}" th:value="${s.name()}" th:text="${s.label}" th:selected="${f.tradeStatus == s}">판매 중</option>
+      </select>
+      <p class="field-help">개인 채팅을 "친구만"으로 해 두었어도, 거래 글을 올리면 이 글을 본 사람이 문의를 보낼 수 있어요.</p>
+    </div>
+
+    <label for="content">내용</label>
+    <textarea id="content" name="content" rows="10" required maxlength="5000" th:text="${f.content}"></textarea>
+    <p class="field-help">함께한 사람이나 장소에 대한 솔직한 이야기는 좋지만, 비방이나 다른 사람의 개인정보(연락처, 얼굴 사진 등)는 올리지 말아 주세요.</p>
+
+    <fieldset class="post-field" th:unless="${photos.isEmpty()}">
+      <legend>올린 사진 (지울 사진에 체크)</legend>
+      <div class="post-old-photos">
+        <label th:each="ph : ${photos}"><img th:src="${ph.url}" alt="올린 사진"><span><input type="checkbox" name="removePhotos" th:value="${ph.id}"> 지우기</span></label>
+      </div>
+    </fieldset>
+    <label for="photos">사진 <span class="label-optional" th:text="${'(' + photoMax + '장까지, 한 장에 10MB까지)'}">(5장까지)</span></label>
+    <input id="photos" name="photos" type="file" accept="image/jpeg,image/png,image/gif" multiple>
+    <p class="field-help" id="photoStatus" role="status">촬영 위치 정보는 저장하지 않아요.</p>
+
+    <fieldset class="post-field">
+      <legend>공개 범위</legend>
+      <div class="segmented">
+        <th:block th:each="v : ${visibilities}">
+          <input type="radio" name="visibility" th:id="${'vis-' + v.name()}" th:value="${v.name()}" th:checked="${f.visibility == v}"><label th:for="${'vis-' + v.name()}" th:text="${v.label}">누구나</label>
+        </th:block>
+      </div>
+    </fieldset>
+    <div class="form-actions"><button class="btn" type="submit" id="postSubmit" th:text="${editId == null} ? '올리기' : '저장'">올리기</button>
+      <a class="btn secondary" th:href="${editId == null} ? @{/posts} : @{/posts/{id}(id=${editId})}">취소</a></div>
+  </form>
+</div>
+<script th:src="@{/js/post-form.js}"></script>
+</body>
+</html>

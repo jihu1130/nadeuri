@@ -29,10 +29,18 @@
       <h1><span th:text="${u.nickname}">닉네임</span><small class="user-tag" th:text="${'#' + u.tag}">#0000</small></h1>
       <p th:if="${u.bio}" th:text="${u.bio}">자기소개</p>
       <p th:unless="${u.bio}" class="muted">아직 자기소개가 없어요.</p>
-      <!--/* 차단: 채팅에서만 보이지 않게 (모임 정보·프로필은 그대로) */-->
+      <!--/* 친구, 개인 채팅 */-->
+      <div class="profile-actions" th:if="${friendState != null and !blocked}">
+        <form th:if="${friendState.name() == 'NONE'}" method="post" th:action="@{/users/{id}/friend(id=${u.publicId})}"><button class="btn btn-sm" type="submit">친구 요청</button></form>
+        <form th:if="${friendState.name() == 'RECEIVED'}" method="post" th:action="@{/users/{id}/friend/accept(id=${u.publicId})}"><input type="hidden" name="from" value="profile"><button class="btn btn-sm" type="submit">친구 요청 수락</button></form>
+        <form th:if="${friendState.name() == 'SENT'}" method="post" th:action="@{/users/{id}/friend/remove(id=${u.publicId})}"><input type="hidden" name="from" value="profile"><button class="btn secondary btn-sm" type="submit">요청 취소</button></form>
+        <span class="visibility-chip" th:if="${friendState.name() == 'FRIENDS'}">🤝 친구</span>
+        <form th:if="${canMessage}" method="post" th:action="@{/users/{id}/message(id=${u.publicId})}"><button class="btn secondary btn-sm" type="submit">메시지</button></form>
+      </div>
+      <!--/* 차단: 채팅과 이야기에서 보이지 않게 (모임 정보·프로필은 그대로) */-->
       <th:block th:if="${loginUser != null and !pp.self}">
         <form th:unless="${blocked}" method="post" class="profile-block" th:action="@{/users/{id}/block(id=${u.publicId})}"
-              th:attr="data-confirm=${u.nickname + '님을 차단할까요? 모든 채팅방에서 이 사람의 메시지와 알림이 보이지 않아요. 상대에게는 알리지 않고, 언제든 풀 수 있어요.'}">
+              th:attr="data-confirm=${u.nickname + '님을 차단할까요? 이 사람의 채팅과 알림, 이야기 글과 댓글이 보이지 않고 친구도 끊겨요. 상대에게는 알리지 않고, 언제든 풀 수 있어요.'}">
           <button type="submit" class="link-btn danger">차단</button>
         </form>
         <form th:if="${blocked}" method="post" class="profile-block" th:action="@{/users/{id}/unblock(id=${u.publicId})}">
@@ -41,6 +49,8 @@
       </th:block>
     </div>
   </section>
+
+  <a class="btn secondary btn-block profile-posts" th:href="@{/posts(author=${u.publicId})}">이야기 보기</a>
 
   <section class="card profile-section" aria-labelledby="repTitle">
     <h2 id="repTitle">평판</h2>

@@ -47,6 +47,10 @@ public class Notification {
     @Column(length = DETAIL_MAX)
     private String detail;
 
+    /** 모임이 아닌 곳으로 갈 때의 주소 (친구, 이야기 글). 모임 소식이면 null */
+    @Column(length = 200)
+    private String link;
+
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
@@ -61,5 +65,10 @@ public class Notification {
         this.actorUserId = actorUserId;
         this.detail = detail == null || detail.length() <= DETAIL_MAX ? detail : detail.substring(0, DETAIL_MAX - 1) + "…";
         this.createdAt = Times.now();
+    }
+
+    public Notification(Long userId, NotificationType type, String title, Long actorUserId, String detail, String link) {
+        this(userId, type, null, title, actorUserId, detail);
+        this.link = link;
     }
 }

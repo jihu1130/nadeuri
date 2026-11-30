@@ -107,6 +107,20 @@
     </form>
   </section>
 
+  <section class="card profile-section" id="dm" aria-labelledby="dmTitle">
+    <h2 id="dmTitle">개인 채팅 받기</h2>
+    <form method="post" th:action="@{/me/profile/dm}" class="visibility-form">
+      <div class="segmented">
+        <th:block th:each="v : ${dmPolicies}">
+          <input type="radio" name="policy" th:id="${'dm-' + v.name()}" th:value="${v.name()}" th:checked="${me.dmPolicy == v}">
+          <label th:for="${'dm-' + v.name()}" th:text="${v.label}">친구만</label>
+        </th:block>
+      </div>
+      <p class="field-help">"친구만"이어도 내가 먼저 보낸 사람의 답장은 받아요.</p>
+      <button class="btn form-submit" type="submit">저장</button>
+    </form>
+  </section>
+
   <!--/* 차단한 사용자: 같은 방에 없는 사람도 여기서 풀 수 있다 */-->
   <section class="card profile-section" id="blocks" aria-labelledby="blocksTitle">
     <h2 id="blocksTitle">차단한 사용자</h2>

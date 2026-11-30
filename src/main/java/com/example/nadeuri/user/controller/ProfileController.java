@@ -2,6 +2,7 @@ package com.example.nadeuri.user.controller;
 
 import com.example.nadeuri.global.security.LoginUser;
 import com.example.nadeuri.review.service.ReviewService;
+import com.example.nadeuri.user.domain.DmPolicy;
 import com.example.nadeuri.user.domain.User;
 import com.example.nadeuri.user.domain.Visibility;
 import com.example.nadeuri.user.dto.PasswordChangeRequest;
@@ -97,6 +98,15 @@ public class ProfileController {
         return "redirect:/me/profile";
     }
 
+    /** 개인 채팅을 누구에게서 받을지 */
+    @PostMapping("/me/profile/dm")
+    public String changeDmPolicy(@AuthenticationPrincipal LoginUser user, @RequestParam("policy") DmPolicy policy,
+                                 RedirectAttributes ra) {
+        userService.changeDmPolicy(user.getId(), policy);
+        ra.addFlashAttribute("message", "개인 채팅 설정을 저장했어요.");
+        return "redirect:/me/profile";
+    }
+
     @PostMapping("/me/password")
     public String changePassword(@AuthenticationPrincipal LoginUser user, @Valid @ModelAttribute PasswordChangeRequest req,
                                  BindingResult binding, Model model, RedirectAttributes ra) {
@@ -134,6 +144,7 @@ public class ProfileController {
         model.addAttribute("photoMaxBytes", ProfileImageStorage.MAX_BYTES);
         model.addAttribute("reputation", reviewService.reputation(me.getId()));
         model.addAttribute("visibilities", Visibility.values());
+        model.addAttribute("dmPolicies", DmPolicy.values());
         model.addAttribute("blockedUsers", userBlockService.blockedUsers(me.getId()));
         if (profileErrors != null) model.addAttribute("profileErrors", profileErrors);
         if (passwordErrors != null) model.addAttribute("passwordErrors", passwordErrors);

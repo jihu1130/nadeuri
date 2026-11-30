@@ -99,7 +99,7 @@
     btn.setAttribute('aria-label', `${label} ${btn.textContent}`);
     form.appendChild(btn);
     if (!m.blocked) {
-      form.dataset.confirm = `${label}님을 차단할까요? 모든 채팅방에서 이 사람의 메시지와 알림이 보이지 않아요. 상대에게는 알리지 않고, 언제든 풀 수 있어요.`;
+      form.dataset.confirm = `${label}님을 차단할까요? 이 사람의 채팅과 알림, 이야기 글과 댓글이 보이지 않고 친구도 끊겨요. 상대에게는 알리지 않고, 언제든 풀 수 있어요.`;
     }
     form.addEventListener('submit', e => {
       // 차단은 confirm.js의 확인을 거쳐 confirmed 표시와 함께 다시 들어온다

@@ -13,6 +13,7 @@ import com.example.nadeuri.gathering.repository.GatheringRepository;
 import com.example.nadeuri.gathering.repository.ParticipantRepository;
 import com.example.nadeuri.global.util.Times;
 import com.example.nadeuri.notification.service.NotificationService;
+import com.example.nadeuri.post.repository.PostRepository;
 import com.example.nadeuri.review.service.ReviewService;
 import com.example.nadeuri.user.domain.User;
 import com.example.nadeuri.user.repository.UserRepository;
@@ -46,6 +47,7 @@ public class GatheringService {
     private final ChatMessageRepository chatMessageRepository;
     private final ReviewService reviewService;
     private final NotificationService notificationService;
+    private final PostRepository postRepository;
 
     public List<Gathering> findNearby(double lat, double lng, double radiusMeters) {
         if (lat < -90 || lat > 90 || lng < -180 || lng > 180) {
@@ -220,6 +222,7 @@ public class GatheringService {
         reviewService.removeForGathering(g.getId()); // 후기·"또 만나요"
         participantRepository.deleteAllByGatheringId(g.getId());
         notificationService.gatheringDeleted(g, toNotify, hostId);
+        postRepository.unlinkGathering(g.getId());   // 이야기 글은 남기고 연결만 푼다
         repository.delete(g);
     }
 

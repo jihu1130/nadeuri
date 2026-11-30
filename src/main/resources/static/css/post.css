@@ -1,0 +1,49 @@
+/* ===== 이야기 (post/list, view, form) ===== */
+.post-container { width: min(1000px, calc(100% - 40px)); }
+.post-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+.post-tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.post-tabs a { flex: none; padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: #5e594d; font-size: 13px; font-weight: 650; }
+.post-tabs a:hover { background: var(--yellow-wash); }
+.post-tabs a.is-on { border-color: var(--yellow); background: var(--yellow); color: #30270f; }
+.post-search { margin-bottom: 16px; }
+.post-author-filter { margin: 0 0 12px; color: var(--muted); font-size: 13px; }
+.post-author-filter a { text-decoration: underline; }
+.post-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
+.post-card { display: flex; height: 100%; flex-direction: column; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: #fff; color: var(--ink); }
+.post-card:hover { border-color: #e6d6a0; box-shadow: 0 8px 22px rgba(66, 55, 22, .08); }
+.post-card img { width: 100%; aspect-ratio: 4 / 3; background: #f4f1e8; object-fit: cover; }
+.post-card.is-sold img { filter: grayscale(.8); opacity: .7; }
+.post-card-body { display: grid; gap: 6px; padding: 14px; }
+.post-card-body strong { font-size: 15px; overflow-wrap: anywhere; }
+.post-badges { display: flex; flex-wrap: wrap; gap: 5px; margin: 0; }
+.post-excerpt { display: -webkit-box; overflow: hidden; color: #5e594d; font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.post-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 0; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+.post-meta a { color: #5f5a4c; font-weight: 650; }
+.post-price { margin: 0; font-size: 16px; font-weight: 800; }
+.post-pages { display: flex; justify-content: center; gap: 10px; margin-top: 20px; }
+.post-article h1 { margin: 10px 0 6px; font-size: 24px; letter-spacing: -.04em; overflow-wrap: anywhere; }
+.post-article .post-price, .post-article .review-stars { margin: 12px 0 0; }
+.post-photos { display: grid; gap: 10px; margin-top: 16px; }
+.post-photos img { display: block; width: 100%; max-height: 620px; border-radius: 12px; background: #f4f1e8; object-fit: contain; }
+.post-content { margin: 18px 0; font-size: 15px; line-height: 1.75; overflow-wrap: anywhere; white-space: pre-wrap; }
+.post-facts { display: grid; gap: 8px; margin: 0; font-size: 13px; }
+.post-facts div { display: flex; gap: 12px; }
+.post-facts dt { width: 76px; flex: none; color: var(--muted); }
+.post-facts dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
+.post-facts a { color: #74601c; font-weight: 650; text-decoration: underline; text-underline-offset: 2px; }
+.post-tag { margin-right: 8px; }
+.post-actions, .post-status { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 18px; }
+.form-page .post-actions form { display: inline; margin: 0; }
+.form-page .card form.post-status { display: flex; }
+.post-comment { margin: 3px 0 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.form-page .review-head form { display: inline; margin: 0; }
+.post-field { min-width: 0; margin: 18px 0 0; padding: 0; border: 0; }
+.post-field legend { margin-bottom: 7px; padding: 0; color: #454238; font-size: 13px; font-weight: 700; }
+.post-field[hidden] { display: none; }
+.post-tag-choice { display: inline-flex; align-items: center; gap: 6px; margin: 0 12px 8px 0; font-weight: 500; }
+.post-tag-choice input, .post-old-photos input { width: auto; min-height: 0; }
+.post-old-photos { display: flex; flex-wrap: wrap; gap: 10px; }
+.post-old-photos label { width: 110px; margin: 0; font-weight: 500; }
+.post-old-photos img { display: block; width: 110px; height: 82px; margin-bottom: 5px; border-radius: 8px; object-fit: cover; }
+@media (max-width: 640px) { .post-container { width: calc(100% - 30px); } }
+.post-badges .status-badge { background: var(--yellow-soft); color: #6b5512; }

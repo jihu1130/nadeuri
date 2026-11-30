@@ -87,6 +87,20 @@ public class NotificationService {
         for (Long userId : members) add(userId, DELETED, null, g.getTitle(), hostId, null);
     }
 
+    /** 모임이 아닌 소식 (친구, 이야기 글). 같은 사람이 같은 곳에서 되풀이하면 안 읽은 소식 하나만 남긴다 */
+    @Transactional
+    public void personal(Long userId, NotificationType type, String title, Long actorId, String detail, String link) {
+        if (userId == null || userId.equals(actorId)) return;
+        deleteIfAny(repository.findUnreadIdsByLink(userId, actorId, type, link));
+        save(userId, new Notification(userId, type, title, actorId, detail, link));
+    }
+
+    /** 그 주소의 소식을 모두 지운다 (글이 지워짐) */
+    @Transactional
+    public void removeByLink(String link) {
+        repository.deleteByLink(link);
+    }
+
     /** 회원 탈퇴 */
     @Transactional
     public void removeAllFor(Long userId) {
@@ -123,9 +137,13 @@ public class NotificationService {
 
     private void add(Long userId, NotificationType type, Long gatheringId, String title, Long actorId, String detail) {
         if (userId == null || Objects.equals(userId, actorId)) return;   // 내가 한 일은 나에게 알리지 않는다
+        save(userId, new Notification(userId, type, gatheringId, title, actorId, detail));
+    }
+
+    private void save(Long userId, Notification added) {
         LocalDateTime old = Times.now().minusDays(KEEP_DAYS);
         deleteIfAny(repository.findOldIds(userId, old));
-        Notification n = repository.save(new Notification(userId, type, gatheringId, title, actorId, detail));
+        Notification n = repository.save(added);
         changed(userId, n.getId());
     }
 

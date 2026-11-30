@@ -33,6 +33,17 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     List<Long> findUnreadIds(@Param("userId") Long userId, @Param("gatheringId") Long gatheringId,
                              @Param("actorId") Long actorId, @Param("types") Collection<NotificationType> types);
 
+    @Query("""
+            SELECT n.id FROM Notification n WHERE n.userId = :userId AND n.actorUserId = :actorId
+              AND n.type = :type AND n.link = :link AND n.readAt IS NULL
+            """)
+    List<Long> findUnreadIdsByLink(@Param("userId") Long userId, @Param("actorId") Long actorId,
+                                   @Param("type") NotificationType type, @Param("link") String link);
+
+    @Modifying
+    @Query("DELETE FROM Notification n WHERE n.link = :link")
+    int deleteByLink(@Param("link") String link);
+
     @Query("SELECT n.id FROM Notification n WHERE n.userId = :userId AND n.createdAt < :before")
     List<Long> findOldIds(@Param("userId") Long userId, @Param("before") LocalDateTime before);
 

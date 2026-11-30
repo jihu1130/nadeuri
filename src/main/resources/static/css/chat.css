@@ -176,3 +176,4 @@
 .chat-msg.is-found .chat-bubble { animation: chat-found 1.6s ease-out; }
 @keyframes chat-found { 0%, 60% { box-shadow: 0 0 0 4px rgba(242, 201, 76, .65); } 100% { box-shadow: none; } }
 @media (prefers-reduced-motion: reduce) { .chat-msg.is-found .chat-bubble { animation: none; outline: 2px solid #e6c35a; } }
+.chat-closed { margin: 0; padding: 14px; border-top: 1px solid var(--line); background: #fff; color: var(--muted); font-size: 13px; text-align: center; }

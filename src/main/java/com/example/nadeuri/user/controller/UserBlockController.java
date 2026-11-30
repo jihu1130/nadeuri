@@ -24,7 +24,7 @@ public class UserBlockController {
     public String block(@PathVariable UUID publicId, RedirectAttributes ra, @AuthenticationPrincipal LoginUser user) {
         try {
             service.block(user.getId(), publicId);
-            ra.addFlashAttribute("message", "차단했어요. 모든 채팅방에서 이 사람의 메시지가 보이지 않아요.");
+            ra.addFlashAttribute("message", "차단했어요. 이 사람의 채팅과 이야기가 보이지 않아요.");
         } catch (IllegalArgumentException e) {
             ra.addFlashAttribute("message", e.getMessage());
         }

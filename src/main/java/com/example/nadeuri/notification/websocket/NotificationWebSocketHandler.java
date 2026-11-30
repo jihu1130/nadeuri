@@ -2,6 +2,7 @@ package com.example.nadeuri.notification.websocket;
 
 import com.example.nadeuri.chat.dto.ChatMessageView;
 import com.example.nadeuri.chat.service.ChatService;
+import com.example.nadeuri.dm.dto.DmChanged;
 import com.example.nadeuri.global.security.LoginUser;
 import com.example.nadeuri.notification.dto.NotificationChanged;
 import com.example.nadeuri.notification.dto.NotificationView;
@@ -118,6 +119,32 @@ public class NotificationWebSocketHandler extends TextWebSocketHandler {
         });
     }
 
+    /** 개인 채팅: 두 사람의 열린 화면에 {"type":"dm"}을 보내고, 받는 사람에게는 안 읽은 수와 알림도 보낸다 */
+    @TransactionalEventListener
+    public void onDmChanged(DmChanged e) {
+        run(() -> {
+            Map<String, Object> frame = new LinkedHashMap<>();
+            frame.put("type", "dm");
+            frame.put("roomId", e.roomId());
+            frame.put("event", e.event());
+            frame.put("message", e.message());
+            deliver(e.senderId(), frame);
+            deliver(e.receiverId(), frame);
+            if (!connections.containsKey(e.receiverId())) return;
+            List<UnreadRoom> rooms = unreadService.rooms(e.receiverId());
+            Map<String, Object> message = null;
+            if ("message".equals(e.event()) && rooms.stream().anyMatch(r -> r.gatheringId().equals(e.roomId()))) {
+                message = new LinkedHashMap<>();
+                message.put("id", "dm" + e.message().id());
+                message.put("gatheringId", e.roomId());
+                message.put("nickname", e.senderName());
+                message.put("content", e.message().content());
+                message.put("mentioned", false);
+            }
+            push(e.receiverId(), rooms, message);
+        });
+    }
+
     /** 알림창 소식이 생기거나 읽음·삭제됨 (DB 저장이 끝난 뒤에 불린다) */
     @TransactionalEventListener
     public void onNotificationChanged(NotificationChanged e) {
@@ -161,8 +188,7 @@ public class NotificationWebSocketHandler extends TextWebSocketHandler {
     }
 
     private void push(Long userId, List<UnreadRoom> rooms, Map<String, Object> message, Long newAlertId) {
-        Set<WebSocketSession> sessions = connections.get(userId);
-        if (sessions == null) return;
+        if (!connections.containsKey(userId)) return;
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("type", "unread");
         payload.put("rooms", rooms);
@@ -172,6 +198,13 @@ public class NotificationWebSocketHandler extends TextWebSocketHandler {
         if (message != null) payload.put("message", message);
         alerts.stream().filter(a -> a.id().equals(newAlertId) && !a.read()).findFirst()
                 .ifPresent(a -> payload.put("alert", a));
+        deliver(userId, payload);
+    }
+
+    /** 이 회원의 열린 화면 모두에 보낸다 */
+    private void deliver(Long userId, Map<String, Object> payload) {
+        Set<WebSocketSession> sessions = connections.get(userId);
+        if (sessions == null) return;
         TextMessage text;
         try {
             text = new TextMessage(objectMapper.writeValueAsString(payload));

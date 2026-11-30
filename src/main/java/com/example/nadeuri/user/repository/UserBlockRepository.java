@@ -20,6 +20,10 @@ public interface UserBlockRepository extends JpaRepository<UserBlock, UserBlock.
     @Query("SELECT b.userId FROM UserBlock b WHERE b.blockedUserId = :blockedUserId")
     Set<Long> findBlockerIds(@Param("blockedUserId") Long blockedUserId);
 
+    /** 둘 중 한쪽이라도 차단했는지 */
+    @Query("SELECT COUNT(b) > 0 FROM UserBlock b WHERE (b.userId = :a AND b.blockedUserId = :b) OR (b.userId = :b AND b.blockedUserId = :a)")
+    boolean existsBetween(@Param("a") Long a, @Param("b") Long b);
+
     /** 내가 차단한 회원들 (최근에 차단한 사람 먼저) */
     @Query("SELECT u FROM UserBlock b JOIN User u ON u.id = b.blockedUserId WHERE b.userId = :userId ORDER BY b.createdAt DESC, u.id")
     List<User> findBlockedUsers(@Param("userId") Long userId);

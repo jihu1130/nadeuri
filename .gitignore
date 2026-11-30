@@ -17,5 +17,5 @@ src/.idea/
 .DS_Store
 Thumbs.db
 
-# 회원이 올린 프로필 사진 (서버에만 저장)
+# 회원이 올린 프로필·이야기 사진 (서버에만 저장)
 uploads/

@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title th:text="${d.post.title} + ' - 나들이'">이야기 - 나들이</title>
+  <link rel="stylesheet" th:href="@{/css/app.css}">
+  <link rel="stylesheet" th:href="@{/css/post.css}">
+</head>
+<body class="form-page">
+<header class="topbar">
+  <a href="/" class="logo"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 10.2c0 5.1-7 11-7 11s-7-5.9-7-11a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.4" fill="currentColor" stroke="none"/></svg></span><span>나들이</span></a>
+  <div th:replace="~{fragments/auth :: auth}"></div>
+</header>
+
+<div class="container" th:with="p=${d.post}">
+  <div class="flash" th:if="${message}" th:text="${message}"></div>
+  <article class="card post-article">
+    <p class="post-badges"><a class="status-badge" th:href="@{/posts(category=${p.category.name()})}" th:text="${p.category.label}">종류</a>
+      <span class="status-badge" th:if="${p.tradeStatus}" th:text="${p.tradeStatus.label}">판매 중</span>
+      <span class="visibility-chip" th:if="${p.visibility.name() != 'PUBLIC'}" th:text="${'🔒 ' + p.visibility.label}">친구만</span></p>
+    <h1 th:text="${p.title}">제목</h1>
+    <p class="post-meta"><a th:href="@{/users/{id}(id=${d.author.publicId})}" th:text="${d.author.nickname}">글쓴이</a>
+      <span th:text="${#temporals.format(p.createdAt, 'yyyy년 M월 d일 HH:mm')}">날짜</span><span th:if="${p.updatedAt}">수정됨</span></p>
+    <p class="post-price" th:if="${p.trade}" th:text="${p.priceLabel()}">가격</p>
+    <p class="review-stars" th:if="${p.rating}" th:text="${p.stars()}" th:attr="aria-label=${'별점 ' + p.rating + '점'}">★★★★★</p>
+    <div class="post-photos" th:unless="${d.photos.isEmpty()}">
+      <a th:each="ph, s : ${d.photos}" th:href="${ph.url}" target="_blank" rel="noopener"><img th:src="${ph.url}" th:alt="${'사진 ' + s.count}"></a>
+    </div>
+    <p class="post-content" th:text="${p.content}">내용</p>
+    <dl class="post-facts">
+      <div th:if="${p.placeName}"><dt>장소</dt><dd><span th:text="${p.placeName}">장소</span>
+        <a target="_blank" rel="noopener" th:href="${d.gathering != null} ? @{https://map.kakao.com/link/map/{n},{a},{b}(n=${#strings.replace(p.placeName, ',', ' ')},a=${d.gathering.latitude},b=${d.gathering.longitude})} : @{https://map.kakao.com/link/search/{n}(n=${p.placeName})}">카카오맵</a></dd></div>
+      <div th:if="${d.gathering}"><dt>다녀온 모임</dt><dd><a th:href="@{/gatherings/{id}(id=${d.gathering.publicId})}" th:text="${d.gathering.tag.emoji + ' ' + d.gathering.title}">모임</a></dd></div>
+      <div th:unless="${d.tagged.isEmpty()}"><dt>함께한 사람</dt><dd><a th:each="u : ${d.tagged}" class="post-tag" th:href="@{/users/{id}(id=${u.publicId})}" th:text="${u.nickname}">사람</a></dd></div>
+    </dl>
+    <div class="post-actions">
+      <form method="post" id="like" th:if="${loginUser}" th:action="@{/posts/{id}/like(id=${p.publicId})}">
+        <button class="btn secondary btn-sm" type="submit" th:attr="aria-pressed=${d.liked}" th:text="${(d.liked ? '♥ ' : '♡ ') + '좋아요 ' + d.likes}">♡ 좋아요 0</button>
+      </form>
+      <a class="btn secondary btn-sm" th:unless="${loginUser}" th:href="@{/login}" th:text="${'♡ 좋아요 ' + d.likes}">♡ 좋아요 0</a>
+      <th:block th:if="${p.trade and !d.mine}">
+        <form method="post" th:if="${loginUser != null and !p.sold and d.canComment}" th:action="@{/posts/{id}/inquire(id=${p.publicId})}"><button class="btn btn-sm" type="submit">판매자에게 문의</button></form>
+        <a class="btn btn-sm" th:if="${loginUser == null and !p.sold}" th:href="@{/login}">로그인하고 문의하기</a>
+      </th:block>
+      <form method="post" th:if="${d.taggedMe}" th:action="@{/posts/{id}/untag(id=${p.publicId})}"
+            data-confirm="이 글의 태그에서 빠질까요? 글쓴이가 다시 태그할 수 없어요."><button class="link-btn" type="submit">내 태그 빼기</button></form>
+      <th:block th:if="${d.mine}">
+        <a class="link-btn" th:href="@{/posts/{id}/edit(id=${p.publicId})}">고치기</a>
+        <form method="post" th:action="@{/posts/{id}/delete(id=${p.publicId})}" data-confirm="이 글을 지울까요? 사진과 댓글도 함께 지워지고 되돌릴 수 없어요."><button class="link-btn danger" type="submit">지우기</button></form>
+      </th:block>
+    </div>
+    <form method="post" class="post-status" th:if="${d.mine and p.trade}" th:action="@{/posts/{id}/status(id=${p.publicId})}">
+      <button th:each="s : ${statuses}" class="btn btn-sm" type="submit" name="status" th:value="${s.name()}" th:text="${s.label}"
+              th:classappend="${p.tradeStatus == s} ? '' : 'secondary'" th:attr="aria-pressed=${p.tradeStatus == s}">판매 중</button>
+    </form>
+    <p class="field-help" th:if="${p.trade}">나들이는 결제나 거래를 보증하지 않아요. 사람이 많은 곳에서 물건을 확인한 뒤 거래하고, 먼저 송금을 요구하면 조심하세요.</p>
+  </article>
+
+  <section class="card" id="comments" aria-labelledby="commentsTitle">
+    <h2 class="section-title" id="commentsTitle" th:text="${'댓글 ' + d.comments.size()}">댓글</h2>
+    <p class="mine-empty" th:if="${d.comments.isEmpty()}">아직 댓글이 없어요.</p>
+    <ul class="review-list" th:unless="${d.comments.isEmpty()}">
+      <li th:each="c : ${d.comments}">
+        <img th:if="${c.profileImageUrl}" th:src="${c.profileImageUrl}" class="participant-avatar" alt="" referrerpolicy="no-referrer">
+        <span th:unless="${c.profileImageUrl}" class="participant-avatar initial" aria-hidden="true" th:text="${c.initial()}">나</span>
+        <div class="review-body">
+          <div class="review-head"><a class="review-author" th:href="@{/users/{id}(id=${c.publicId})}" th:text="${c.nickname}">닉네임</a>
+            <time th:text="${#temporals.format(c.createdAt, 'M월 d일 HH:mm')}">시간</time>
+            <form method="post" th:if="${loginUser != null and (d.mine or c.userId == loginUser.id)}" th:action="@{/posts/{id}/comments/{c}/delete(id=${p.publicId},c=${c.id})}"
+                  data-confirm="댓글을 지울까요? 되돌릴 수 없어요."><button class="link-btn danger" type="submit">지우기</button></form></div>
+          <p class="post-comment" th:text="${c.content}">댓글</p>
+        </div>
+      </li>
+    </ul>
+    <div class="errors" th:if="${commentError}"><p th:text="${commentError}"></p></div>
+    <form method="post" th:if="${d.canComment}" th:action="@{/posts/{id}/comments(id=${p.publicId})}">
+      <label class="visually-hidden" for="commentText">댓글</label>
+      <textarea id="commentText" name="content" rows="2" required maxlength="500" placeholder="댓글을 남겨 보세요" th:text="${commentText}"></textarea>
+      <button class="btn form-submit" type="submit">댓글 쓰기</button>
+    </form>
+    <p class="field-help" th:unless="${loginUser}"><a th:href="@{/login}">로그인</a>하면 댓글을 쓸 수 있어요.</p>
+  </section>
+</div>
+<script th:src="@{/js/confirm.js}"></script>
+</body>
+</html>
