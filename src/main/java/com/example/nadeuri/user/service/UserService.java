@@ -30,6 +30,7 @@ public class UserService {
     private final RememberMeTokenStore rememberMeTokens;
     private final ReviewService reviewService;
     private final NotificationService notificationService;
+    private final UserBlockService userBlockService;
 
     /** 소셜 로그인(카카오, 구글) 성공 시: 처음이면 가입, 이미 있으면 프로필만 갱신 */
     @Transactional
@@ -82,6 +83,7 @@ public class UserService {
         gatheringService.removeAllFor(userId);
         reviewService.removeAllFor(userId);   // 남의 모임에 쓴 후기, 보내고 받은 "또 만나요"
         notificationService.removeAllFor(userId);
+        userBlockService.removeAllFor(userId);
         rememberMeTokens.removeAll(userId);
         repository.delete(user);
         profileImageStorage.deleteIfOwned(user.getProfileImageUrl());

@@ -11,12 +11,17 @@ import com.example.nadeuri.chat.domain.ChatMessageMention;
 import com.example.nadeuri.chat.repository.ChatMessageMentionRepository;
 import com.example.nadeuri.chat.repository.ChatMessageRepository;
 import com.example.nadeuri.chat.repository.ChatMessageRevisionRepository;
+import com.example.nadeuri.gathering.domain.ChatNotify;
 import com.example.nadeuri.gathering.domain.Gathering;
 import com.example.nadeuri.gathering.domain.Participant;
 import com.example.nadeuri.gathering.repository.GatheringRepository;
 import com.example.nadeuri.gathering.repository.ParticipantRepository;
 import com.example.nadeuri.user.domain.User;
+import com.example.nadeuri.notification.dto.NotificationChanged;
+import com.example.nadeuri.user.domain.UserBlock;
+import com.example.nadeuri.user.repository.UserBlockRepository;
 import com.example.nadeuri.user.repository.UserRepository;
+import org.springframework.context.ApplicationEventPublisher;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -51,6 +56,8 @@ public class ChatService {
     private final ParticipantRepository participantRepository;
     private final UserRepository userRepository;
     private final GatheringRepository gatheringRepository;
+    private final UserBlockRepository blockRepository;
+    private final ApplicationEventPublisher events;
 
     /** 주소의 모임 UUID → DB 순번 id. 없는 모임이면 null */
     public Long gatheringIdOf(UUID publicId) {
@@ -84,8 +91,10 @@ public class ChatService {
      */
     public List<ChatMemberView> memberViews(Long gatheringId, Long userId) {
         checkCanChat(gatheringId, userId);
+        Set<Long> blocked = blockRepository.findBlockedIds(userId);
         return userRepository.findAllById(participantRepository.findUserIdsByGatheringId(gatheringId)).stream()
-                .map(u -> new ChatMemberView(u.getPublicId(), u.getNickname(), u.getTag(), u.getProfileImageUrl()))
+                .map(u -> new ChatMemberView(u.getPublicId(), u.getNickname(), u.getTag(), u.getProfileImageUrl(),
+                        blocked.contains(u.getId())))
                 .sorted(Comparator.comparing(ChatMemberView::nickname))
                 .toList();
     }
@@ -107,6 +116,74 @@ public class ChatService {
         return participantRepository.markChatRead(gatheringId, userId, Math.min(messageId, last)) == 1;
     }
 
+    /**
+     * 채팅방 위에 고정한 메시지. 없거나, 지워졌거나, 보는 사람이 차단한 사람의 글이면 null.
+     * @throws NotParticipantException 참여자가 아님
+     */
+    public ChatMessageView pinned(Long gatheringId, Long userId) {
+        checkCanChat(gatheringId, userId);
+        Long id = gatheringRepository.findById(gatheringId).map(Gathering::getPinnedMessageId).orElse(null);
+        ChatMessage m = id == null ? null : repository.findById(id).orElse(null);
+        if (m == null || m.isDeleted() || blockRepository.existsById(new UserBlock.Key(userId, m.getUserId()))) return null;
+        return withMentions(List.of(view(m, List.of()))).get(0);
+    }
+
+    /**
+     * 메시지 고정 (모임장만, 방마다 하나. 새로 고정하면 바뀐다).
+     * @throws NotParticipantException  참여자가 아님
+     * @throws IllegalArgumentException 모임장이 아니거나, 이 방에 없는·지운 메시지
+     */
+    @Transactional
+    public ChatMessageView pin(Long gatheringId, Long userId, Long messageId) {
+        checkHost(gatheringId, userId);
+        ChatMessage m = messageIn(gatheringId, messageId);
+        if (m.isDeleted()) {
+            throw new IllegalArgumentException("삭제된 메시지는 고정할 수 없어요.");
+        }
+        ChatMessageView v = withMentions(List.of(view(m, List.of()))).get(0);
+        gatheringRepository.changePinned(gatheringId, m.getId());
+        return v;
+    }
+
+    /** 고정 해제 (모임장만) */
+    @Transactional
+    public void unpin(Long gatheringId, Long userId) {
+        checkHost(gatheringId, userId);
+        gatheringRepository.changePinned(gatheringId, null);
+    }
+
+    private void checkHost(Long gatheringId, Long userId) {
+        checkCanChat(gatheringId, userId);
+        if (!userId.equals(participantRepository.findHostId(gatheringId).orElse(null))) {
+            throw new IllegalArgumentException("메시지 고정은 모임장만 할 수 있어요.");
+        }
+    }
+
+    /** 메시지를 쓴 사람을 차단한 회원들 */
+    public Set<Long> blockersOfAuthor(Long gatheringId, Long messageId) {
+        return blockRepository.findBlockerIds(messageIn(gatheringId, messageId).getUserId());
+    }
+
+    /** 이 사람을 차단한 회원들 (그 사람들에게는 메시지·입력 중·알림을 보내지 않는다) */
+    public Set<Long> blockersOf(Long userId) {
+        return blockRepository.findBlockerIds(userId);
+    }
+
+    /** 이 방의 알림 설정 */
+    public ChatNotify notifyLevel(Long gatheringId, Long userId) {
+        return participantRepository.findByGatheringIdAndUserId(gatheringId, userId)
+                .map(Participant::getChatNotify).orElse(ChatNotify.ALL);
+    }
+
+    /** @throws NotParticipantException 참여자가 아님 */
+    @Transactional
+    public void changeNotify(Long gatheringId, Long userId, ChatNotify notify) {
+        if (userId == null || participantRepository.changeChatNotify(gatheringId, userId, notify) == 0) {
+            throw new NotParticipantException();
+        }
+        events.publishEvent(new NotificationChanged(userId, null));   // 종 숫자를 다시 센다
+    }
+
     private void checkCanChat(Long gatheringId, Long userId) {
         if (!canChat(gatheringId, userId)) {
             throw new NotParticipantException();
@@ -119,7 +196,7 @@ public class ChatService {
      */
     public List<ChatMessageView> history(Long gatheringId, Long userId, Long beforeId) {
         checkCanChat(gatheringId, userId);
-        List<ChatMessageView> latestFirst = repository.findBefore(gatheringId,
+        List<ChatMessageView> latestFirst = repository.findBefore(gatheringId, userId,
                 beforeId == null ? Long.MAX_VALUE : beforeId, PageRequest.of(0, PAGE_SIZE));
         List<ChatMessageView> result = new ArrayList<>(latestFirst);
         Collections.reverse(result);
@@ -129,7 +206,7 @@ public class ChatService {
     /** afterId 다음 메시지들 (다시 연결됐을 때 빠진 것 채우기) */
     public List<ChatMessageView> since(Long gatheringId, Long userId, long afterId) {
         checkCanChat(gatheringId, userId);
-        return withMentions(repository.findAfter(gatheringId, afterId, PageRequest.of(0, PAGE_SIZE * 4)));
+        return withMentions(repository.findAfter(gatheringId, userId, afterId, PageRequest.of(0, PAGE_SIZE * 4)));
     }
 
     @Transactional
@@ -250,6 +327,9 @@ public class ChatService {
     public List<ChatRevisionView> revisions(Long gatheringId, Long userId, Long messageId) {
         checkCanChat(gatheringId, userId);
         ChatMessage m = messageIn(gatheringId, messageId);
+        if (blockRepository.existsById(new UserBlock.Key(userId, m.getUserId()))) {
+            throw new IllegalArgumentException("메시지를 찾을 수 없어요.");
+        }
         if (m.isDeleted()) return List.of();
         List<ChatRevisionView> result = new ArrayList<>();
         for (ChatMessageRevision r : revisionRepository.findByMessageIdOrderByIdAsc(m.getId())) {
@@ -272,6 +352,7 @@ public class ChatService {
         m.delete();
         revisionRepository.deleteAllByMessageId(m.getId());   // 지운 메시지는 이전 내용도 남기지 않는다
         mentionRepository.deleteAllByMessageId(m.getId());
+        gatheringRepository.unpinIf(gatheringId, m.getId());
         return m.getId();
     }
 

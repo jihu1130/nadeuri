@@ -3,6 +3,7 @@ package com.example.nadeuri.notification.service;
 import com.example.nadeuri.chat.domain.ChatMessage;
 import com.example.nadeuri.chat.repository.ChatMessageRepository;
 import com.example.nadeuri.gathering.domain.ActivityTag;
+import com.example.nadeuri.gathering.domain.ChatNotify;
 import com.example.nadeuri.notification.dto.UnreadRoom;
 import com.example.nadeuri.user.domain.User;
 import com.example.nadeuri.user.repository.UserRepository;
@@ -38,10 +39,18 @@ public class UnreadService {
                 .map(r -> {
                     ChatMessage m = last.get((Long) r[5]);
                     return new UnreadRoom((String) r[0], (String) r[1], ((ActivityTag) r[2]).getEmoji(),
-                            (Long) r[3], (Long) r[4] > 0,
+                            (Long) r[3], (Long) r[4] > 0, (ChatNotify) r[6], alertCount((ChatNotify) r[6], (Long) r[3], (Long) r[4]),
                             names.get(m.getUserId()), m.getContent(), m.getCreatedAt());
                 })
                 .sorted(Comparator.comparing(UnreadRoom::mentioned).thenComparing(UnreadRoom::lastAt).reversed())
                 .toList();
+    }
+
+    private static long alertCount(ChatNotify notify, long count, long mentions) {
+        return switch (notify) {
+            case ALL -> count;
+            case MENTIONS -> mentions;
+            case OFF -> 0;
+        };
     }
 }

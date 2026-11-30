@@ -709,3 +709,14 @@ a.participant-name:hover, .review-author:hover { text-decoration: underline; }
   .notify { position: static; }
   .notify-panel { top: calc(100% + 4px); right: 12px; }
 }
+
+/* 사용자 차단, 알림을 끈 방의 안 읽은 수 */
+.unread-badge.is-muted { background: #a7a297; }
+.profile-block { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; font-size: 12px; }
+.profile-block .link-btn.danger { color: var(--error); }
+.block-list { margin: 0; padding: 0; list-style: none; }
+.block-list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--line); }
+.block-list li:first-child { border-top: 0; }
+.block-list a { min-width: 0; overflow: hidden; color: var(--ink); font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.block-list form { flex: none; margin: 0; }
+.block-list .user-tag { font-size: 12px; }

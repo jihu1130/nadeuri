@@ -3,7 +3,9 @@ package com.example.nadeuri.user.controller;
 import com.example.nadeuri.global.security.LoginUser;
 import com.example.nadeuri.global.util.Times;
 import com.example.nadeuri.review.service.ReviewService;
+import com.example.nadeuri.user.dto.PublicProfile;
 import com.example.nadeuri.user.service.PublicProfileService;
+import com.example.nadeuri.user.service.UserBlockService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.stereotype.Controller;
@@ -19,10 +21,13 @@ import java.util.UUID;
 public class UserProfileController {
 
     private final PublicProfileService profileService;
+    private final UserBlockService blockService;
 
     @GetMapping("/users/{publicId}")
     public String view(@PathVariable("publicId") UUID publicId, Model model, @AuthenticationPrincipal LoginUser viewer) {
-        model.addAttribute("pp", profileService.view(publicId, viewer == null ? null : viewer.getId()));
+        PublicProfile pp = profileService.view(publicId, viewer == null ? null : viewer.getId());
+        model.addAttribute("pp", pp);
+        model.addAttribute("blocked", viewer != null && blockService.isBlocked(viewer.getId(), pp.user().getId()));
         model.addAttribute("now", Times.now());              // 모임 줄의 상태 배지
         model.addAttribute("reviewDays", ReviewService.WINDOW_DAYS);
         return "public-profile";

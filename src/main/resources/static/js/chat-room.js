@@ -2,6 +2,7 @@
 const shell = document.querySelector(".chat-shell");
 const GATHERING_ID = shell.dataset.gatheringId;   // 모임 공개 UUID
 const ME = shell.dataset.me || null;              // 내 공개 UUID
+const IS_HOST = shell.dataset.host === 'true';    // 모임장이면 메시지를 고정할 수 있다 (서버가 다시 확인)
 /* ===== 모임 채팅 =====
  * 1) 지난 메시지: GET /api/gatherings/{id}/messages (최근 50개, "이전 메시지 더 보기"로 더)
  * 2) 새 메시지: WebSocket /ws/gatherings/{id}/chat 에 {"content": "..."} 를 보내고,
@@ -21,6 +22,8 @@ const ME = shell.dataset.me || null;              // 내 공개 UUID
  *    방에 닉네임이 같은 사람이 있으면 숫자 4자리 번호로 구분한다 ("하늘#0427": 보낸 사람 이름·목록·입력 중·멘션).
  * 9) 읽음: 이 탭을 보고 있고 맨 아래까지 내려와 있으면 {"type":"read","id":마지막 메시지}를 보낸다.
  *    들어올 때 안 읽은 메시지가 있으면 그 앞에 "여기서부터 안 읽은 메시지" 줄을 그린다.
+ * 10) 고정: 모임장은 메시지 옆 "고정"으로 {"type":"pin","id":N}, 위쪽 "고정 해제"로 {"type":"unpin"}을 보낸다.
+ *    서버가 {"type":"pinned","message":{...} 또는 null}을 보내면 위쪽 줄을 바꾼다. 처음에는 GET …/chat/pinned 로 받는다.
  */
 const $ = id => document.getElementById(id);
 const log = $('chatLog'), list = $('chatList'), input = $('chatInput'), sendBtn = $('chatSend');
@@ -169,6 +172,71 @@ function scrollToBottom() {
   log.scrollTop = log.scrollHeight;
 }
 
+/* ----- 고정한 메시지 ----- */
+let pinned = null;         // 메시지 (없으면 null)
+
+async function loadPinned() {
+  try {
+    const r = await fetch(`/api/gatherings/${GATHERING_ID}/chat/pinned`, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+    if (!r.ok) return;
+    setPinned(r.status === 204 ? null : await r.json());
+  } catch { /* 고정 줄만 안 보일 뿐 채팅은 된다 */ }
+}
+function setPinned(m) {
+  pinned = m;
+  const stick = nearBottom();
+  renderPin();
+  if (stick) scrollToBottom();   // 줄이 생기며 메시지 칸이 줄어도 맨 아래를 보던 사람은 계속 맨 아래
+}
+function renderPin() {
+  $('chatPin').hidden = !pinned;
+  if (pinned) {
+    $('chatPinName').textContent = displayName(pinned.userId, pinned.nickname || '알 수 없음');
+    $('chatPinText').textContent = pinned.content;
+  }
+  list.querySelectorAll('.chat-msg').forEach(markPinnedRow);
+}
+/** 고정된 줄 표시와 버튼 글자 맞추기 */
+function markPinnedRow(row) {
+  const on = !!pinned && Number(row.dataset.id) === pinned.id;
+  row.classList.toggle('is-pinned', on);
+  const btn = row.querySelector('.chat-pin-btn');
+  if (btn) btn.textContent = on ? '고정 해제' : '고정';
+}
+function sendPin(id) {
+  if (!isOpen()) {
+    showError('연결이 끊겨서 바꾸지 못했어요. 다시 연결되면 해 주세요.');
+    return;
+  }
+  socket.send(JSON.stringify(id == null ? { type: 'unpin' } : { type: 'pin', id }));
+}
+$('chatUnpin')?.addEventListener('click', () => sendPin(null));
+
+/** 고정한 메시지로 간다. 아직 불러오지 않은 옛 메시지면 나올 때까지 불러온다 */
+let seeking = false;
+$('chatPinOpen').addEventListener('click', async () => {
+  if (!pinned || seeking) return;
+  seeking = true;
+  const id = pinned.id;
+  const find = () => list.querySelector(`.chat-msg[data-id="${id}"]`);
+  try {
+    for (let i = 0; i < 40 && !find() && !$('chatMore').hidden; i++) await loadOlder();
+    const row = find();
+    if (!row) {
+      showError('고정한 메시지를 찾지 못했어요.');
+      return;
+    }
+    row.scrollIntoView({ block: 'center' });
+    row.classList.remove('is-found');
+    void row.offsetWidth;   // 다시 눌러도 깜빡이게
+    row.classList.add('is-found');
+  } catch {
+    showError('이전 메시지를 불러오지 못했어요.');
+  } finally {
+    seeking = false;
+  }
+});
+
 /* ----- 읽음 ----- */
 /** 보고 있는 데까지 읽었다고 서버에 알린다. 다른 탭을 보거나 위쪽을 보고 있으면 아직 안 읽은 것 */
 function markRead() {
@@ -179,7 +247,7 @@ function markRead() {
 log.addEventListener('scroll', markRead, { passive: true });
 
 /* ----- @멘션: 참여자 목록, 말풍선 안 강조, 입력칸 자동완성 ----- */
-let members = [];          // [{ userId, nickname, tag, profileImageUrl }] (닉네임 가나다순)
+let members = [];          // [{ userId, nickname, tag, profileImageUrl, blocked }] (닉네임 가나다순)
 let nameCount = new Map(); // 닉네임 → 이 방에서 그 닉네임을 쓰는 사람 수
 
 /** 이 방에 닉네임이 같은 사람이 또 있는지 (있으면 번호로 구분해 보여 준다) */
@@ -224,6 +292,7 @@ async function loadMembers() {
     members.forEach(m => nameCount.set(m.nickname, (nameCount.get(m.nickname) || 0) + 1));
     showMyTag();
     list.querySelectorAll('.chat-msg').forEach(row => showTag(row.querySelector('.chat-name'), row.dataset.user));
+    renderPin();
     renderTyping();
     // 닉네임이 바뀌었거나 새로 들어온 사람이 있을 수 있으니 이미 그린 말풍선도 다시 강조한다
     list.querySelectorAll('.chat-msg:not(.is-deleted)').forEach(row => {
@@ -308,7 +377,7 @@ function updateMentions() {
   if (!m || input.selectionStart !== input.selectionEnd) return closeMentions();
   const query = m[2].toLowerCase();
   mentionItems = members
-    .filter(x => x.userId !== ME && x.nickname && `${x.nickname}#${x.tag}`.toLowerCase().includes(query))
+    .filter(x => x.userId !== ME && !x.blocked && x.nickname && `${x.nickname}#${x.tag}`.toLowerCase().includes(query))
     .sort((a, b) => (b.nickname.toLowerCase().startsWith(query) ? 1 : 0) - (a.nickname.toLowerCase().startsWith(query) ? 1 : 0))
     .slice(0, 6);
   if (!mentionItems.length) return closeMentions();
@@ -430,6 +499,7 @@ function markDeleted(row) {
 
 /** 고친 메시지를 반영한다: 새 내용 + "수정됨" */
 function markEdited(m) {
+  if (pinned && pinned.id === m.id) setPinned(m);
   const row = list.querySelector(`.chat-msg[data-id="${Number(m.id)}"]`);
   if (!row || row.classList.contains('is-deleted')) return;
   fillBubble(row, row.querySelector('.chat-bubble'), m.content, m.mentions);
@@ -549,10 +619,22 @@ function endEdit() {
   sendBtn.textContent = '보내기';
 }
 
-/** 내 메시지 옆 "수정"·"삭제" 버튼 */
-function actionsEl(row, id) {
+/** 메시지 옆 버튼: 모임장은 "고정", 내 메시지는 "수정"·"삭제" */
+function actionsEl(row, id, mine) {
   const box = document.createElement('span');
   box.className = 'chat-actions';
+  if (IS_HOST) {
+    const pin = document.createElement('button');
+    pin.type = 'button';
+    pin.className = 'chat-act chat-pin-btn';
+    pin.textContent = '고정';
+    pin.addEventListener('click', e => {
+      e.stopPropagation();
+      sendPin(row.classList.contains('is-pinned') ? null : id);
+    });
+    box.appendChild(pin);
+  }
+  if (!mine) return box;
   const edit = document.createElement('button');
   edit.type = 'button';
   edit.className = 'chat-act';
@@ -640,9 +722,10 @@ function messageEl(m) {
   if (m.edited && !m.deleted) meta.appendChild(editedButton(m.id));
   meta.appendChild(time);
   line.append(bubble, meta);
-  if (mine && !m.deleted) {
-    line.appendChild(actionsEl(row, m.id));
-    // 마우스가 없는 휴대폰: 내 말풍선을 누르면 "수정·삭제"가 보였다 숨었다 한다
+  if ((mine || IS_HOST) && !m.deleted) {
+    row.classList.add('has-actions');
+    line.appendChild(actionsEl(row, m.id, mine));
+    // 마우스가 없는 휴대폰: 말풍선을 누르면 버튼이 보였다 숨었다 한다
     bubble.addEventListener('click', () => {
       list.querySelectorAll('.chat-msg.show-actions').forEach(el => { if (el !== row) el.classList.remove('show-actions'); });
       row.classList.toggle('show-actions');
@@ -650,6 +733,7 @@ function messageEl(m) {
   }
   body.appendChild(line);
   row.appendChild(body);
+  markPinnedRow(row);
   return row;
 }
 
@@ -723,15 +807,19 @@ async function loadLatest() {
   markRead();
 }
 
+async function loadOlder() {
+  const before = log.scrollHeight;
+  const messages = await api(`?before=${oldestId}`);
+  add(messages, 'top');
+  $('chatMore').hidden = messages.length < 50;
+  log.scrollTop += log.scrollHeight - before;   // 보고 있던 위치 유지
+}
+
 $('chatMore').addEventListener('click', async () => {
   const btn = $('chatMore');
   btn.disabled = true;
-  const before = log.scrollHeight;
   try {
-    const messages = await api(`?before=${oldestId}`);
-    add(messages, 'top');
-    btn.hidden = messages.length < 50;
-    log.scrollTop += log.scrollHeight - before;   // 보고 있던 위치 유지
+    await loadOlder();
   } catch {
     showError('이전 메시지를 불러오지 못했어요.');
   } finally {
@@ -757,6 +845,7 @@ function connect() {
         if (stick) scrollToBottom();
       } catch { /* 다음 메시지가 오면 괜찮다 */ }
     }
+    if (reconnect) loadPinned();
     readSent = Math.min(readSent, READ_AT_ENTRY);   // 끊기며 사라진 읽음 신호가 있을 수 있으니 다시 보낸다
     markRead();
   });
@@ -772,7 +861,10 @@ function connect() {
       markRead();
     } else if (data.type === 'edited') {
       markEdited(data.message);
+    } else if (data.type === 'pinned') {
+      setPinned(data.message);
     } else if (data.type === 'deleted') {
+      if (pinned && pinned.id === Number(data.id)) setPinned(null);
       markDeleted(list.querySelector(`.chat-msg[data-id="${Number(data.id)}"]`));
     } else if (data.type === 'typing') {
       onTyping(data);
@@ -900,6 +992,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 loadMembers();
+loadPinned();
 loadLatest()
   .catch(err => showError(err.message === 'forbidden'
     ? '이 모임 채팅에 참여할 수 없어요.' : '지난 메시지를 불러오지 못했어요.'))

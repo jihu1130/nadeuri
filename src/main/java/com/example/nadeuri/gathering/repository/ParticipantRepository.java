@@ -1,5 +1,6 @@
 package com.example.nadeuri.gathering.repository;
 
+import com.example.nadeuri.gathering.domain.ChatNotify;
 import com.example.nadeuri.gathering.domain.Participant;
 import com.example.nadeuri.gathering.dto.ParticipantView;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -59,6 +60,12 @@ public interface ParticipantRepository extends JpaRepository<Participant, Long> 
             + "WHERE p.gatheringId = :gatheringId AND p.userId = :userId AND p.chatReadId < :messageId")
     int markChatRead(@Param("gatheringId") Long gatheringId, @Param("userId") Long userId,
                      @Param("messageId") long messageId);
+
+    /** 이 방의 채팅 알림 바꾸기. 참여자가 아니면 0 */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE Participant p SET p.chatNotify = :notify WHERE p.gatheringId = :gatheringId AND p.userId = :userId")
+    int changeChatNotify(@Param("gatheringId") Long gatheringId, @Param("userId") Long userId,
+                         @Param("notify") ChatNotify notify);
 
     /** 이 모임의 참여 기록 수 (주최자 포함) */
     long countByGatheringId(Long gatheringId);

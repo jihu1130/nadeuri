@@ -59,6 +59,10 @@ public class Gathering {
 
     private LocalDateTime createdAt;
 
+    /** 채팅방 위에 고정한 메시지 (chat_message.id). 없으면 null. GatheringRepository의 UPDATE로만 바꾼다 (V18) */
+    @Column(name = "pinned_message_id")
+    private Long pinnedMessageId;
+
     public Gathering(String title, String description, ActivityTag tag, String placeName,
                      double latitude, double longitude, LocalDateTime startAt, LocalDateTime endAt,
                      int maxPeople) {

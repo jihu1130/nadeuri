@@ -54,6 +54,8 @@ class ChatWebSocketTest {
     @Autowired UserService users;
     @Autowired GatheringService gatherings;
     @Autowired ChatWebSocketHandler handler;
+    @Autowired com.example.nadeuri.chat.service.ChatService chat;
+    @Autowired com.example.nadeuri.user.service.UserBlockService blocks;
     final ObjectMapper json = new ObjectMapper();
     final HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
 
@@ -359,6 +361,105 @@ class ChatWebSocketTest {
         assertThat(cleared.has("message")).isFalse();
 
         for (WebSocketSession s : new WebSocketSession[]{bellWs, hostBellWs, outsiderWs, hostWs, aWs}) s.close();
+    }
+
+    @Test
+    void 차단한_사람의_메시지와_입력_중과_알림은_실시간으로도_오지_않는다() throws Exception {
+        User host = user("주최");
+        User me = user("나");
+        User bad = user("차단될사람");
+        Gathering g = gathering(host);
+        gatherings.join(g.getId(), me.getId());
+        gatherings.join(g.getId(), bad.getId());
+        blocks.block(me.getId(), java.util.UUID.fromString(bad.getPublicId()));
+
+        Inbox meInbox = new Inbox(), badInbox = new Inbox(), hostInbox = new Inbox(), bell = new Inbox();
+        String meCookie = sessionCookie(me);
+        WebSocketSession bellWs = connectNotifications(meCookie, base(), bell);
+        bell.messages.poll(5, TimeUnit.SECONDS);
+        WebSocketSession meWs = connect(g.getPublicId(), meCookie, base(), meInbox);
+        WebSocketSession hostWs = connect(g.getPublicId(), sessionCookie(host), base(), hostInbox);
+        WebSocketSession badWs = connect(g.getPublicId(), sessionCookie(bad), base(), badInbox);
+        for (int i = 0; i < 50 && handler.connectionCount(g.getId()) < 3; i++) Thread.sleep(20);
+
+        badWs.sendMessage(new TextMessage("{\"type\":\"typing\",\"typing\":true}"));
+        assertThat(hostInbox.messages.poll(5, TimeUnit.SECONDS)).contains("typing");
+        badWs.sendMessage(new TextMessage("{\"content\":\"@나 이봐요\"}"));
+        long id = json.readTree(badInbox.messages.poll(5, TimeUnit.SECONDS)).path("message").path("id").asLong();
+        assertThat(hostInbox.messages.poll(5, TimeUnit.SECONDS)).contains("이봐요");
+        badWs.sendMessage(new TextMessage("{\"type\":\"edit\",\"id\":" + id + ",\"content\":\"고침\"}"));
+        assertThat(hostInbox.messages.poll(5, TimeUnit.SECONDS)).contains("고침");
+
+        assertThat(meInbox.messages.poll(500, TimeUnit.MILLISECONDS)).isNull();
+        for (String s; (s = bell.messages.poll(500, TimeUnit.MILLISECONDS)) != null; ) {
+            assertThat(json.readTree(s).has("message")).isFalse();
+            assertThat(json.readTree(s).path("rooms")).isEmpty();
+        }
+
+        // 내 글은 상대에게 그대로 간다
+        meWs.sendMessage(new TextMessage("{\"content\":\"내 글\"}"));
+        assertThat(badInbox.messages.poll(5, TimeUnit.SECONDS)).contains("고침");
+        assertThat(badInbox.messages.poll(5, TimeUnit.SECONDS)).contains("내 글");
+        for (WebSocketSession s : new WebSocketSession[]{bellWs, meWs, hostWs, badWs}) s.close();
+    }
+
+    @Test
+    void 모임장이_고정하면_모두에게_알리고_쓴_사람을_차단한_사람에게는_비워서_보낸다() throws Exception {
+        User host = user("주최");
+        User a = user("글쓴이");
+        User blocker = user("차단한사람");
+        Gathering g = gathering(host);
+        gatherings.join(g.getId(), a.getId());
+        gatherings.join(g.getId(), blocker.getId());
+        blocks.block(blocker.getId(), java.util.UUID.fromString(a.getPublicId()));
+        long id = chat.send(g.getId(), a.getId(), "정문에서 봐요").id();
+
+        Inbox hostInbox = new Inbox(), aInbox = new Inbox(), blockerInbox = new Inbox();
+        WebSocketSession hostWs = connect(g.getPublicId(), sessionCookie(host), base(), hostInbox);
+        WebSocketSession aWs = connect(g.getPublicId(), sessionCookie(a), base(), aInbox);
+        WebSocketSession blockerWs = connect(g.getPublicId(), sessionCookie(blocker), base(), blockerInbox);
+        for (int i = 0; i < 50 && handler.connectionCount(g.getId()) < 3; i++) Thread.sleep(20);
+
+        aWs.sendMessage(new TextMessage("{\"type\":\"pin\",\"id\":" + id + "}"));
+        assertThat(json.readTree(aInbox.messages.poll(5, TimeUnit.SECONDS)).path("type").asText()).isEqualTo("error");
+
+        hostWs.sendMessage(new TextMessage("{\"type\":\"pin\",\"id\":" + id + "}"));
+        for (Inbox i : new Inbox[]{hostInbox, aInbox}) {
+            JsonNode got = json.readTree(i.messages.poll(5, TimeUnit.SECONDS));
+            assertThat(got.path("type").asText()).isEqualTo("pinned");
+            assertThat(got.path("message").path("content").asText()).isEqualTo("정문에서 봐요");
+        }
+        JsonNode hidden = json.readTree(blockerInbox.messages.poll(5, TimeUnit.SECONDS));
+        assertThat(hidden.path("type").asText()).isEqualTo("pinned");
+        assertThat(hidden.path("message").isNull()).isTrue();
+
+        hostWs.sendMessage(new TextMessage("{\"type\":\"unpin\"}"));
+        assertThat(json.readTree(aInbox.messages.poll(5, TimeUnit.SECONDS)).path("message").isNull()).isTrue();
+        for (WebSocketSession s : new WebSocketSession[]{hostWs, aWs, blockerWs}) s.close();
+    }
+
+    @Test
+    void 알림을_나를_부를_때만으로_하면_그때만_새_메시지_알림이_온다() throws Exception {
+        User host = user("주최");
+        User me = user("참여자");
+        Gathering g = gathering(host);
+        gatherings.join(g.getId(), me.getId());
+        chat.changeNotify(g.getId(), me.getId(), com.example.nadeuri.gathering.domain.ChatNotify.MENTIONS);
+        Inbox bell = new Inbox(), hostInbox = new Inbox();
+        WebSocketSession bellWs = connectNotifications(sessionCookie(me), base(), bell);
+        bell.messages.poll(5, TimeUnit.SECONDS);
+        WebSocketSession hostWs = connect(g.getPublicId(), sessionCookie(host), base(), hostInbox);
+        for (int i = 0; i < 50 && handler.connectionCount(g.getId()) < 1; i++) Thread.sleep(20);
+
+        hostWs.sendMessage(new TextMessage("{\"content\":\"그냥 글\"}"));
+        JsonNode quiet = json.readTree(bell.messages.poll(5, TimeUnit.SECONDS));
+        assertThat(quiet.has("message")).isFalse();
+        assertThat(quiet.path("rooms").get(0).path("count").asInt()).isEqualTo(1);
+        assertThat(quiet.path("rooms").get(0).path("alertCount").asInt()).isZero();
+        hostWs.sendMessage(new TextMessage("{\"content\":\"@참여자 봐요\"}"));
+        assertThat(json.readTree(bell.messages.poll(5, TimeUnit.SECONDS)).path("message").path("mentioned").asBoolean()).isTrue();
+        bellWs.close();
+        hostWs.close();
     }
 
     @Test

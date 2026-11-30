@@ -107,6 +107,21 @@
     </form>
   </section>
 
+  <!--/* 차단한 사용자: 같은 방에 없는 사람도 여기서 풀 수 있다 */-->
+  <section class="card profile-section" id="blocks" aria-labelledby="blocksTitle">
+    <h2 id="blocksTitle">차단한 사용자</h2>
+    <p class="field-help" th:if="${blockedUsers.isEmpty()}">차단한 사용자가 없어요. 채팅방 설정이나 회원 프로필에서 차단할 수 있어요.</p>
+    <ul class="block-list" th:unless="${blockedUsers.isEmpty()}">
+      <li th:each="b : ${blockedUsers}">
+        <a th:href="@{/users/{id}(id=${b.publicId})}"><span th:text="${b.nickname}">닉네임</span><small class="user-tag" th:text="${'#' + b.tag}">#0000</small></a>
+        <form method="post" th:action="@{/users/{id}/unblock(id=${b.publicId})}">
+          <input type="hidden" name="from" value="settings">
+          <button type="submit" class="link-btn">차단 해제</button>
+        </form>
+      </li>
+    </ul>
+  </section>
+
   <!--/* 아이디로 가입한 회원만: 카카오·구글 회원은 비밀번호가 없다 */-->
   <section class="card profile-section" aria-labelledby="passwordTitle" th:if="${local}">
     <h2 id="passwordTitle">비밀번호 바꾸기</h2>

@@ -96,19 +96,22 @@ public class NotificationWebSocketHandler extends TextWebSocketHandler {
     /** 새 메시지: 보낸 사람을 뺀 참여자에게 알린다 */
     public void newMessage(Long gatheringId, Long senderId, String gatheringPublicId, ChatMessageView m) {
         run(() -> {
+            Set<Long> blockers = chatService.blockersOf(senderId);
             for (Long userId : chatService.members(gatheringId)) {
-                if (userId.equals(senderId) || !connections.containsKey(userId)) continue;
+                if (userId.equals(senderId) || blockers.contains(userId) || !connections.containsKey(userId)) continue;
                 List<UnreadRoom> rooms = unreadService.rooms(userId);
-                // 그새 읽었으면 숫자만 보내고 알림은 띄우지 않는다
-                boolean unread = rooms.stream().anyMatch(r -> r.gatheringId().equals(gatheringPublicId));
+                // 그새 읽었거나 이 방 알림을 껐으면 숫자만 보내고 알림은 띄우지 않는다
+                boolean mentioned = m.mentions().contains(chatService.userPublicId(userId));
+                boolean alert = rooms.stream().anyMatch(r -> r.gatheringId().equals(gatheringPublicId)
+                        && r.notifyLevel().alerts(mentioned));
                 Map<String, Object> message = null;
-                if (unread) {
+                if (alert) {
                     message = new LinkedHashMap<>();
                     message.put("id", m.id());
                     message.put("gatheringId", gatheringPublicId);
                     message.put("nickname", m.nickname());
                     message.put("content", m.content());
-                    message.put("mentioned", m.mentions().contains(chatService.userPublicId(userId)));
+                    message.put("mentioned", mentioned);
                 }
                 push(userId, rooms, message);
             }

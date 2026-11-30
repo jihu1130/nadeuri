@@ -1,6 +1,7 @@
 package com.example.nadeuri.chat.controller;
 
 import com.example.nadeuri.chat.service.ChatService;
+import com.example.nadeuri.gathering.domain.ChatNotify;
 import com.example.nadeuri.gathering.domain.Gathering;
 import com.example.nadeuri.gathering.service.GatheringService;
 import com.example.nadeuri.global.security.LoginUser;
@@ -38,6 +39,9 @@ public class ChatPageController {
         model.addAttribute("me", chatService.userPublicId(user.getId()));
         // 들어오기 전까지 읽은 위치: "여기서부터 안 읽은 메시지" 줄을 그린다
         model.addAttribute("readId", chatService.readId(g.getId(), user.getId()));
+        model.addAttribute("isHost", gatheringService.isHost(g.getId(), user.getId()));   // 메시지 고정 버튼
+        model.addAttribute("notify", chatService.notifyLevel(g.getId(), user.getId()));
+        model.addAttribute("notifyLevels", ChatNotify.values());
         return "chat/room";
     }
 }

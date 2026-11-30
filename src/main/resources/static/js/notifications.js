@@ -34,7 +34,7 @@
 
   function render() {
     const shown = rooms.filter(r => !watching(r.gatheringId));
-    const total = shown.reduce((n, r) => n + r.count, 0) + alertUnread;
+    const total = shown.reduce((n, r) => n + r.alertCount, 0) + alertUnread;   // 알림을 끈 방은 종 숫자에서 뺀다
     const badge = $('notifyTotal');
     badge.hidden = !total;
     badge.textContent = label(total);
@@ -45,6 +45,7 @@
       const r = shown.find(x => x.gatheringId === b.dataset.unreadRoom);
       b.hidden = !r;
       b.classList.toggle('is-mention', !!r?.mentioned);
+      b.classList.toggle('is-muted', !!r && !r.alertCount);
       b.textContent = r ? (r.mentioned ? '@ ' : '') + label(r.count) : '';
       b.title = r ? `안 읽은 메시지 ${r.count}개` : '';
     });
@@ -58,7 +59,7 @@
       const copy = el('span', 'notify-copy');
       copy.append(el('strong', '', `${r.emoji} ${r.title}`),
         el('span', 'notify-last', `${r.lastNickname || '알 수 없음'}: ${r.lastContent}`));
-      const count = el('span', 'unread-badge' + (r.mentioned ? ' is-mention' : ''), (r.mentioned ? '@ ' : '') + label(r.count));
+      const count = el('span', 'unread-badge' + (r.mentioned ? ' is-mention' : '') + (r.alertCount ? '' : ' is-muted'), (r.mentioned ? '@ ' : '') + label(r.count));
       if (r.mentioned) count.title = '나를 부른 메시지가 있어요';
       a.append(copy, count);
       const li = document.createElement('li');

@@ -13,7 +13,7 @@
   <div th:replace="~{fragments/auth :: auth}"></div>
 </header>
 
-<main class="chat-shell" th:attr="data-gathering-id=${g.publicId},data-me=${me},data-read-id=${readId}">
+<main class="chat-shell" th:attr="data-gathering-id=${g.publicId},data-me=${me},data-read-id=${readId},data-host=${isHost}">
   <!--/* 채팅방 머리: 어느 모임인지, 상세로 돌아가기, 연결 상태 */-->
   <div class="chat-head">
     <a class="chat-back" th:href="@{/gatherings/{id}(id=${g.publicId})}" aria-label="모임 상세로 돌아가기">←</a>
@@ -27,6 +27,18 @@
     <!--/* 나와 닉네임이 같은 참여자가 있을 때만 보이는 내 번호 (chat-room.js) */-->
     <span class="chat-my-tag" id="chatMyTag" title="이 방에 닉네임이 같은 사람이 있어서 번호로 구분해요" hidden></span>
     <span class="chat-conn" id="chatConn" role="status" aria-live="polite">연결 중…</span>
+    <button type="button" class="chat-settings-btn" id="chatSettingsBtn" aria-haspopup="dialog" aria-label="채팅방 설정" title="채팅방 설정">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
+    </button>
+  </div>
+
+  <!--/* 모임장이 고정한 메시지 (chat-room.js). 누르면 그 메시지로 간다 */-->
+  <div class="chat-pin" id="chatPin" role="region" aria-label="고정한 메시지" hidden>
+    <button type="button" class="chat-pin-open" id="chatPinOpen">
+      <span class="chat-pin-icon" aria-hidden="true">📌</span>
+      <span class="chat-pin-copy"><strong id="chatPinName"></strong><span id="chatPinText"></span></span>
+    </button>
+    <button type="button" class="chat-act" id="chatUnpin" th:if="${isHost}">고정 해제</button>
   </div>
 
   <div class="chat-log" id="chatLog" aria-live="polite" aria-label="채팅 메시지">
@@ -53,7 +65,46 @@
   <p class="chat-error" id="chatError" role="alert" hidden></p>
 </main>
 
+<!--/* 채팅방 설정 창 (chat-settings.js). 채팅방만 따로 나가기는 없다: 모임 참여를 취소하면 채팅도 끝난다 */-->
+<dialog class="chat-settings" id="chatSettings" aria-labelledby="chatSettingsTitle">
+  <div class="chat-settings-box">
+    <div class="chat-settings-head">
+      <p class="chat-history-title" id="chatSettingsTitle">채팅방 설정</p>
+      <button type="button" class="notify-close" id="chatSettingsClose" aria-label="닫기">×</button>
+    </div>
+    <div class="chat-settings-body">
+      <fieldset class="chat-setting">
+        <legend>글자 크기</legend>
+        <div class="segmented">
+          <input type="radio" name="textSize" id="textSize-small" value="small"><label for="textSize-small">작게</label>
+          <input type="radio" name="textSize" id="textSize-normal" value="normal" checked><label for="textSize-normal">보통</label>
+          <input type="radio" name="textSize" id="textSize-large" value="large"><label for="textSize-large">크게</label>
+          <input type="radio" name="textSize" id="textSize-xlarge" value="xlarge"><label for="textSize-xlarge">아주 크게</label>
+        </div>
+        <p class="field-help">이 브라우저의 모든 채팅방에 적용돼요.</p>
+      </fieldset>
+      <fieldset class="chat-setting">
+        <legend>이 채팅방 알림</legend>
+        <div class="segmented">
+          <th:block th:each="v : ${notifyLevels}">
+            <input type="radio" name="chatNotify" th:id="${'chatNotify-' + v.name()}" th:value="${v.name()}" th:checked="${notify == v}">
+            <label th:for="${'chatNotify-' + v.name()}" th:text="${v.label}">전체</label>
+          </th:block>
+        </div>
+        <p class="field-help">알림을 끄면 팝업이 뜨지 않고 종 숫자에서도 빠져요. 안 읽은 수는 회색으로 남아요.</p>
+      </fieldset>
+      <section class="chat-setting" aria-labelledby="chatMembersTitle">
+        <p class="chat-setting-title" id="chatMembersTitle">참여자</p>
+        <ul class="chat-member-list" id="chatMemberList"></ul>
+        <p class="field-help">차단하면 모든 채팅방에서 그 사람의 메시지와 알림이 나에게 보이지 않아요. 상대에게는 알리지 않아요.</p>
+      </section>
+    </div>
+    <p class="chat-settings-status" id="chatSettingsStatus" role="status" hidden></p>
+  </div>
+</dialog>
+
 <script th:src="@{/js/confirm.js}"></script>
 <script th:src="@{/js/chat-room.js}"></script>
+<script th:src="@{/js/chat-settings.js}"></script>
 </body>
 </html>

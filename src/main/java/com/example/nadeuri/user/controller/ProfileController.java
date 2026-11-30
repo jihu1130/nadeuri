@@ -7,6 +7,7 @@ import com.example.nadeuri.user.domain.Visibility;
 import com.example.nadeuri.user.dto.PasswordChangeRequest;
 import com.example.nadeuri.user.dto.ProfileUpdateRequest;
 import com.example.nadeuri.user.service.ProfileImageStorage;
+import com.example.nadeuri.user.service.UserBlockService;
 import com.example.nadeuri.user.service.UserService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -40,6 +41,7 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ProfileController {
 
+    private final UserBlockService userBlockService;
     private final UserService userService;
     private final ReviewService reviewService;
     private final SecurityContextRepository contextRepository = new HttpSessionSecurityContextRepository();
@@ -132,6 +134,7 @@ public class ProfileController {
         model.addAttribute("photoMaxBytes", ProfileImageStorage.MAX_BYTES);
         model.addAttribute("reputation", reviewService.reputation(me.getId()));
         model.addAttribute("visibilities", Visibility.values());
+        model.addAttribute("blockedUsers", userBlockService.blockedUsers(me.getId()));
         if (profileErrors != null) model.addAttribute("profileErrors", profileErrors);
         if (passwordErrors != null) model.addAttribute("passwordErrors", passwordErrors);
         return "profile";

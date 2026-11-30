@@ -21,6 +21,7 @@ import org.springframework.web.socket.handler.TextWebSocketHandler;
 
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -47,6 +48,8 @@ import java.util.regex.Pattern;
  *       {"type":"deleted","id":메시지 id}. 남의 메시지·없는 메시지는 보낸 사람에게만 error.</li>
  *   <li>수정: {"type":"edit","id":메시지 id,"content":"..."} → 내가 보낸 메시지면 고치고(이전 내용은 기록) 모두에게
  *       {"type":"edited","message":{...,"edited":true}}. 도배 방지 횟수에 같이 센다.</li>
+ *   <li>고정: {"type":"pin","id":메시지 id} / {"type":"unpin"} → 모임장이면 모두에게
+ *       {"type":"pinned","message":{...}} (해제는 message가 null). 쓴 사람을 차단한 회원에게는 null로 보낸다.</li>
  *   <li>읽음: {"type":"read","id":메시지 id} → 거기까지 읽은 것으로 저장하고, 내 다른 화면의 안 읽은 수를 맞춘다.</li>
  * </ul>
  * 방 목록은 이 서버 메모리에만 있다 (서버가 여러 대가 되면 Redis 등으로 바꿔야 함).
@@ -120,6 +123,10 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
             }
             return;
         }
+        if ("pin".equals(type) || "unpin".equals(type)) {
+            handlePin(session, gatheringId, userId, "pin".equals(type) ? body.path("id") : null);
+            return;
+        }
         if ("delete".equals(type)) {
             handleDelete(session, gatheringId, userId, body.path("id"));
             return;
@@ -147,12 +154,12 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
                 }
                 ChatMessageView edited = chatService.edit(gatheringId, userId, body.path("id").asLong(), content,
                         mentions(body));
-                broadcast(gatheringId, Map.of("type", "edited", "message", edited));
+                broadcast(gatheringId, Map.of("type", "edited", "message", edited), chatService.blockersOf(userId));
                 notifications.changed(gatheringId);
                 return;
             }
             ChatMessageView saved = chatService.send(gatheringId, userId, content, mentions(body));
-            broadcast(gatheringId, Map.of("type", "message", "message", saved));
+            broadcast(gatheringId, Map.of("type", "message", "message", saved), chatService.blockersOf(userId));
             notifications.newMessage(gatheringId, userId,
                     (String) session.getAttributes().get(GATHERING_PUBLIC), saved);
         } catch (NotParticipantException e) {
@@ -204,6 +211,41 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         }
     }
 
+    /** 메시지 고정(id) 또는 해제(id가 null) → 같은 방 모두에게 알린다 */
+    private void handlePin(WebSocketSession session, Long gatheringId, Long userId, JsonNode id) throws IOException {
+        try {
+            if (id == null) {
+                chatService.unpin(gatheringId, userId);
+                broadcast(gatheringId, pinned(null));
+                return;
+            }
+            if (!id.canConvertToLong()) {
+                sendError(session, "메시지를 찾을 수 없어요.");
+                return;
+            }
+            ChatMessageView m = chatService.pin(gatheringId, userId, id.asLong());
+            Set<Long> blockers = chatService.blockersOfAuthor(gatheringId, m.id());
+            broadcast(gatheringId, pinned(m), blockers);
+            if (!blockers.isEmpty()) {
+                Set<Long> others = new HashSet<>(chatService.members(gatheringId));
+                others.removeAll(blockers);
+                broadcast(gatheringId, pinned(null), others);   // 예전 고정 메시지가 남아 있지 않게
+            }
+        } catch (NotParticipantException e) {
+            sendError(session, e.getMessage());
+            session.close(CloseStatus.POLICY_VIOLATION.withReason("not a participant"));
+        } catch (IllegalArgumentException e) {
+            sendError(session, e.getMessage());
+        }
+    }
+
+    private static Map<String, Object> pinned(ChatMessageView m) {
+        Map<String, Object> payload = new LinkedHashMap<>();
+        payload.put("type", "pinned");
+        payload.put("message", m);
+        return payload;
+    }
+
     /**
      * "입력 중" 신호를 같은 방의 다른 사람에게만 퍼뜨린다 (저장하지 않음).
      * 같은 사람이 다른 탭으로도 들어와 있으면 그 탭에는 보내지 않는다.
@@ -223,22 +265,25 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         payload.put("type", "typing");
         payload.put("typing", typing);
         payload.put("user", typist);
-        broadcast(gatheringId, payload, (Long) session.getAttributes().get(USER));
+        Long me = (Long) session.getAttributes().get(USER);
+        Set<Long> except = new HashSet<>(chatService.blockersOf(me));
+        except.add(me);
+        broadcast(gatheringId, payload, except);
     }
 
     /** 같은 방 사람들에게 보낸다. 그사이 참여를 취소한 사람의 연결은 끊는다 */
     private void broadcast(Long gatheringId, Object payload) throws IOException {
-        broadcast(gatheringId, payload, null);
+        broadcast(gatheringId, payload, Set.of());
     }
 
-    /** exceptUserId가 있으면 그 회원의 연결에는 보내지 않는다 */
-    private void broadcast(Long gatheringId, Object payload, Long exceptUserId) throws IOException {
+    /** except에 있는 회원의 연결에는 보내지 않는다 (보낸 사람을 차단한 사람 등) */
+    private void broadcast(Long gatheringId, Object payload, Set<Long> except) throws IOException {
         Set<WebSocketSession> room = rooms.get(gatheringId);
         if (room == null) return;
         Set<Long> members = chatService.members(gatheringId);
         TextMessage text = new TextMessage(objectMapper.writeValueAsString(payload));
         for (WebSocketSession s : room) {
-            if (exceptUserId != null && exceptUserId.equals(s.getAttributes().get(USER))) continue;
+            if (except.contains((Long) s.getAttributes().get(USER))) continue;
             if (!members.contains((Long) s.getAttributes().get(USER))) {
                 room.remove(s);
                 closeQuietly(s);

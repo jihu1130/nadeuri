@@ -82,6 +82,16 @@ public interface GatheringRepository extends JpaRepository<Gathering, Long> {
                      @Param("startAt") LocalDateTime startAt, @Param("endAt") LocalDateTime endAt,
                      @Param("maxPeople") int maxPeople, @Param("flash") boolean flash);
 
+    /** 채팅 메시지 고정 (이미 있으면 바꿈). null이면 해제 */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE Gathering g SET g.pinnedMessageId = :messageId WHERE g.id = :id")
+    int changePinned(@Param("id") Long id, @Param("messageId") Long messageId);
+
+    /** 지우는 메시지가 고정된 것이면 고정을 푼다 (그새 다른 메시지로 바뀌었으면 그대로) */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE Gathering g SET g.pinnedMessageId = NULL WHERE g.id = :id AND g.pinnedMessageId = :messageId")
+    int unpinIf(@Param("id") Long id, @Param("messageId") Long messageId);
+
     /** 참여 취소: 주최자 1명 아래로는 내려가지 않게 원자적으로 1 줄인다 */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("""
