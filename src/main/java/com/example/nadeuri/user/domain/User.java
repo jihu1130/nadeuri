@@ -83,6 +83,10 @@ public class User {
     @Column(name = "dm_policy", nullable = false, length = 20)
     private DmPolicy dmPolicy = DmPolicy.FRIENDS;
 
+    /** 이용 정지가 끝나는 때. null이면 정지 아님 (V21) */
+    @Column(name = "suspended_until")
+    private LocalDateTime suspendedUntil;
+
     private LocalDateTime createdAt;
 
     private LocalDateTime lastLoginAt;
@@ -161,6 +165,11 @@ public class User {
 
     public void changeDmPolicy(DmPolicy dmPolicy) {
         this.dmPolicy = dmPolicy;
+    }
+
+    /** null이면 정지를 푼다 */
+    public void suspendUntil(LocalDateTime until) {
+        this.suspendedUntil = until;
     }
 
     public void markLoggedIn() {

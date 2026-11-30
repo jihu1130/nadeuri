@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -19,6 +20,9 @@ public interface UserRepository extends JpaRepository<User, Long> {
 
     /** 닉네임이 같은 회원들 (친구 추가: 닉네임#번호로 찾을 때) */
     List<User> findTop200ByNickname(String nickname);
+
+    @Query("SELECT u.suspendedUntil FROM User u WHERE u.id = :id")
+    Optional<LocalDateTime> findSuspendedUntil(@Param("id") Long id);
 
     /**
      * 회원 행을 쓰기 잠금으로 읽는다 (SELECT … FOR UPDATE).

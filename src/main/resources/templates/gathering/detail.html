@@ -204,6 +204,7 @@
            class="btn btn-block">로그인하고 참여하기</a>
       </th:block>
     </th:block>
+    <p class="detail-report" th:unless="${isHost}"><a class="link-btn" th:href="@{/reports/new(type='GATHERING',id=${g.publicId})}">이 모임 신고</a></p>
   </div>
 </div>
 

@@ -93,7 +93,8 @@ public class PostService {
                 me != null && (mine || !blocks.existsBetween(me, p.getAuthorId())));
     }
 
-    private Post visible(Long me, UUID publicId) {
+    /** 볼 수 있는 글. 아니면 404 */
+    public Post visible(Long me, UUID publicId) {
         Post p = posts.findByPublicId(publicId.toString()).orElseThrow(PostNotFoundException::new);
         if (!canView(p, me)) throw new PostNotFoundException();
         return p;
@@ -308,6 +309,35 @@ public class PostService {
         Post p = visible(me, publicId);
         if (!p.isTrade() || p.isSold()) throw new IllegalArgumentException("문의할 수 없는 글이에요.");
         return dm.openForTrade(me, p.getAuthorId());
+    }
+
+    /** 볼 수 있는 글의 댓글. 아니면 404 */
+    public PostComment visibleComment(Long me, Long commentId) {
+        PostComment c = comments.findById(commentId).orElseThrow(PostNotFoundException::new);
+        posts.findById(c.getPostId()).filter(p -> canView(p, me)).orElseThrow(PostNotFoundException::new);
+        return c;
+    }
+
+    public String linkOf(PostComment c) {
+        return posts.findById(c.getPostId()).map(p -> p.link() + "#comments").orElse(null);
+    }
+
+    /** 신고 처리: 글 지우기. 이미 없으면 false */
+    @Transactional
+    public boolean removeByAdmin(Long postId) {
+        Post p = posts.findById(postId).orElse(null);
+        if (p == null) return false;
+        deleteWithRecords(p);
+        return true;
+    }
+
+    /** 신고 처리: 댓글 지우기. 이미 없으면 false */
+    @Transactional
+    public boolean removeCommentByAdmin(Long commentId) {
+        PostComment c = comments.findById(commentId).orElse(null);
+        if (c == null) return false;
+        comments.delete(c);
+        return true;
     }
 
     /** 회원 탈퇴: 쓴 글·댓글·좋아요·태그 */

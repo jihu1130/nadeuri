@@ -26,3 +26,7 @@ google:
 # AI 도우미 (Google AI Studio > Get API key). 무료 등급 키
 gemini:
   api-key: "Gemini API 키"
+
+# 신고를 처리할 관리자. 내 프로필(/users/...) 주소 뒤의 UUID를 쉼표로 구분해 적는다
+nadeuri:
+  admins: "00000000-0000-0000-0000-000000000000"

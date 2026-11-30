@@ -52,6 +52,20 @@
     const h = at.getHours();
     time.textContent = `${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${String(at.getMinutes()).padStart(2, '0')}`;
     line.append(bubble, time);
+    if (!mine && !m.deleted) {
+      row.classList.add('has-actions');
+      const box = document.createElement('span');
+      box.className = 'chat-actions';
+      const report = document.createElement('a');   // 대화를 떠나지 않게 새 탭에서
+      report.className = 'chat-act';
+      report.href = `/reports/new?type=DM&id=${Number(m.id)}`;
+      report.target = '_blank';
+      report.rel = 'noopener';
+      report.textContent = '신고';
+      box.appendChild(report);
+      line.appendChild(box);
+      bubble.addEventListener('click', () => row.classList.toggle('show-actions'));
+    }
     if (mine && !m.deleted) {
       row.classList.add('has-actions');
       const box = document.createElement('span');

@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>신고 관리 - 나들이</title>
+  <link rel="stylesheet" th:href="@{/css/app.css}">
+  <link rel="stylesheet" th:href="@{/css/report.css}">
+</head>
+<body class="form-page">
+<header class="topbar">
+  <a href="/" class="logo"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 10.2c0 5.1-7 11-7 11s-7-5.9-7-11a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.4" fill="currentColor" stroke="none"/></svg></span><span>나들이</span></a>
+  <div th:replace="~{fragments/auth :: auth}"></div>
+</header>
+
+<div class="container report-container">
+  <div class="flash" th:if="${message}" th:text="${message}"></div>
+  <div class="page-heading"><p class="eyebrow">관리자</p><h1 th:text="${'신고 관리 (처리 전 ' + openCount + ')'}">신고 관리</h1></div>
+  <nav class="report-tabs" aria-label="처리 상태">
+    <a th:each="s : ${statuses}" th:href="@{/admin/reports(status=${s.name()})}" th:text="${s.label}"
+       th:classappend="${status == s} ? 'is-on'" th:attr="aria-current=${status == s ? 'page' : null}">처리 전</a>
+  </nav>
+  <p class="card mine-empty" th:if="${rows.isEmpty()}">신고가 없어요.</p>
+  <article class="card report-item" th:each="x : ${rows}" th:with="r=${x.report}">
+    <p class="report-head"><span class="status-badge" th:text="${r.targetType.label}">종류</span> <strong th:text="${r.reason.label}">이유</strong>
+      <time th:text="${#temporals.format(r.createdAt, 'M월 d일 HH:mm')}">시간</time></p>
+    <p class="report-quote" th:text="${r.snapshot}">내용</p>
+    <p class="report-detail" th:if="${r.detail}" th:text="${'신고 설명: ' + r.detail}">설명</p>
+    <p class="field-help">
+      <span th:text="${'신고한 사람: ' + (x.reporter != null ? x.reporter.nickname + '#' + x.reporter.tag : '탈퇴한 회원')}">신고한 사람</span> ·
+      <span>쓴 사람: <a th:if="${x.target}" th:href="@{/users/{id}(id=${x.target.publicId})}" th:text="${x.target.nickname + '#' + x.target.tag}">쓴 사람</a><span th:unless="${x.target}">탈퇴했거나 없음</span></span>
+      <span th:if="${x.target}" th:text="${' · 조치 ' + x.resolved + '번'}">조치</span>
+      <span class="report-suspended" th:if="${x.target != null and x.target.suspendedUntil != null and x.target.suspendedUntil.isAfter(now)}">정지 중</span>
+      <a th:if="${r.link}" th:href="${r.link}"> · 원래 글 보기</a>
+    </p>
+    <p class="field-help" th:if="${r.action}" th:text="${'처리: ' + r.action + ' (' + #temporals.format(r.handledAt, 'M월 d일 HH:mm') + ')'}">처리</p>
+    <div class="report-actions">
+      <th:block th:if="${r.status.name() == 'OPEN'}">
+        <form method="post" th:action="@{/admin/reports/{id}/dismiss(id=${r.id})}"><button class="btn secondary btn-sm" type="submit">문제없음</button></form>
+        <form method="post" th:if="${r.targetType.name() != 'USER'}" th:action="@{/admin/reports/{id}/remove(id=${r.id})}"
+              data-confirm="이 내용을 지울까요? 되돌릴 수 없고, 쓴 사람에게 알림이 가요."><button class="btn danger btn-sm" type="submit">내용 지우기</button></form>
+        <form method="post" class="report-suspend" th:if="${x.target}" th:action="@{/admin/reports/{id}/suspend(id=${r.id})}"
+              data-confirm="이 회원의 이용을 정지할까요? 정지 동안 읽기만 할 수 있고, 본인에게 알림이 가요.">
+          <label class="visually-hidden" th:for="${'days' + r.id}">정지 기간</label>
+          <select name="days" th:id="${'days' + r.id}"><option th:each="d : ${days}" th:value="${d}" th:text="${d == 0 ? '풀 때까지' : d + '일'}">1일</option></select>
+          <label class="report-remove-too" th:if="${r.targetType.name() != 'USER'}"><input type="checkbox" name="removeToo" value="true"> 내용도 지우기</label>
+          <button class="btn danger btn-sm" type="submit">이용 정지</button>
+        </form>
+      </th:block>
+      <form method="post" th:if="${x.target != null and x.target.suspendedUntil != null and x.target.suspendedUntil.isAfter(now)}"
+            th:action="@{/admin/users/{id}/lift(id=${x.target.publicId})}"><button class="link-btn" type="submit">정지 풀기</button></form>
+    </div>
+  </article>
+  <nav class="report-tabs" aria-label="쪽 이동" th:if="${page > 0 or hasNext}">
+    <a th:if="${page > 0}" th:href="@{/admin/reports(status=${status.name()},page=${page - 1})}">이전</a>
+    <a th:if="${hasNext}" th:href="@{/admin/reports(status=${status.name()},page=${page + 1})}">다음</a>
+  </nav>
+</div>
+<script th:src="@{/js/confirm.js}"></script>
+</body>
+</html>

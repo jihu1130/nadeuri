@@ -7,12 +7,15 @@ import com.example.nadeuri.chat.service.ChatSendLimiter;
 import com.example.nadeuri.chat.service.ChatService;
 import com.example.nadeuri.global.security.LoginUser;
 import com.example.nadeuri.notification.websocket.NotificationWebSocketHandler;
+import com.example.nadeuri.report.dto.ChatMessageRemoved;
+import com.example.nadeuri.report.service.SuspensionService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionalEventListener;
 import org.springframework.web.socket.CloseStatus;
 import org.springframework.web.socket.TextMessage;
 import org.springframework.web.socket.WebSocketSession;
@@ -74,6 +77,7 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
     private final ChatSendLimiter sendLimiter;
     private final ObjectMapper objectMapper;
     private final NotificationWebSocketHandler notifications;
+    private final SuspensionService suspension;
 
     /** 모임 id → 그 방에 연결된 세션들 */
     private final Map<Long, Set<WebSocketSession>> rooms = new ConcurrentHashMap<>();
@@ -112,6 +116,11 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
             return;
         }
         String type = body.path("type").asText();
+        // 이용 정지된 회원은 읽기만 (읽음 표시는 됨)
+        if (!"read".equals(type) && suspension.isSuspended(userId)) {
+            if (!"typing".equals(type)) sendError(session, SuspensionService.MESSAGE);
+            return;
+        }
         if ("typing".equals(type)) {
             handleTyping(session, gatheringId, body.path("typing").asBoolean(true));
             return;
@@ -209,6 +218,17 @@ public class ChatWebSocketHandler extends TextWebSocketHandler {
         } catch (IllegalArgumentException e) {
             sendError(session, e.getMessage());
         }
+    }
+
+    /** 관리자가 메시지를 지움 (DB 저장이 끝난 뒤) */
+    @TransactionalEventListener
+    public void onRemoved(ChatMessageRemoved e) {
+        try {
+            broadcast(e.gatheringId(), Map.of("type", "deleted", "id", e.messageId()));
+        } catch (IOException ex) {
+            log.warn("삭제 알림을 보내지 못함: {}", ex.toString());
+        }
+        notifications.changed(e.gatheringId());
     }
 
     /** 메시지 고정(id) 또는 해제(id가 null) → 같은 방 모두에게 알린다 */

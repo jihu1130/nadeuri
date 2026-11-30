@@ -619,7 +619,7 @@ function endEdit() {
   sendBtn.textContent = '보내기';
 }
 
-/** 메시지 옆 버튼: 모임장은 "고정", 내 메시지는 "수정"·"삭제" */
+/** 메시지 옆 버튼: 모임장은 "고정", 내 메시지는 "수정"·"삭제", 남의 메시지는 "신고" */
 function actionsEl(row, id, mine) {
   const box = document.createElement('span');
   box.className = 'chat-actions';
@@ -634,7 +634,16 @@ function actionsEl(row, id, mine) {
     });
     box.appendChild(pin);
   }
-  if (!mine) return box;
+  if (!mine) {
+    const report = document.createElement('a');   // 채팅을 떠나지 않게 새 탭에서
+    report.className = 'chat-act';
+    report.href = `/reports/new?type=CHAT&id=${Number(id)}`;
+    report.target = '_blank';
+    report.rel = 'noopener';
+    report.textContent = '신고';
+    box.appendChild(report);
+    return box;
+  }
   const edit = document.createElement('button');
   edit.type = 'button';
   edit.className = 'chat-act';
@@ -722,7 +731,7 @@ function messageEl(m) {
   if (m.edited && !m.deleted) meta.appendChild(editedButton(m.id));
   meta.appendChild(time);
   line.append(bubble, meta);
-  if ((mine || IS_HOST) && !m.deleted) {
+  if (!m.deleted) {
     row.classList.add('has-actions');
     line.appendChild(actionsEl(row, m.id, mine));
     // 마우스가 없는 휴대폰: 말풍선을 누르면 버튼이 보였다 숨었다 한다

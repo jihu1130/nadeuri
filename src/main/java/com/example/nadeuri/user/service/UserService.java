@@ -5,6 +5,7 @@ import com.example.nadeuri.dm.service.DmService;
 import com.example.nadeuri.friend.service.FriendService;
 import com.example.nadeuri.notification.service.NotificationService;
 import com.example.nadeuri.post.service.PostService;
+import com.example.nadeuri.report.service.ReportService;
 import com.example.nadeuri.user.domain.DmPolicy;
 import com.example.nadeuri.review.service.ReviewService;
 import com.example.nadeuri.user.domain.User;
@@ -38,6 +39,7 @@ public class UserService {
     private final FriendService friendService;
     private final DmService dmService;
     private final PostService postService;
+    private final ReportService reportService;
 
     /** 소셜 로그인(카카오, 구글) 성공 시: 처음이면 가입, 이미 있으면 프로필만 갱신 */
     @Transactional
@@ -91,6 +93,7 @@ public class UserService {
         reviewService.removeAllFor(userId);   // 남의 모임에 쓴 후기, 보내고 받은 "또 만나요"
         notificationService.removeAllFor(userId);
         userBlockService.removeAllFor(userId);
+        reportService.forget(userId);
         postService.removeAllFor(userId);
         friendService.removeAllFor(userId);
         dmService.removeAllFor(userId);   // 개인 채팅은 상대 쪽에서도 사라진다

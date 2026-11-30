@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>이용 정지 - 나들이</title>
+  <link rel="stylesheet" th:href="@{/css/app.css}">
+  <link rel="stylesheet" th:href="@{/css/report.css}">
+</head>
+<body class="form-page">
+<header class="topbar">
+  <a href="/" class="logo"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 10.2c0 5.1-7 11-7 11s-7-5.9-7-11a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.4" fill="currentColor" stroke="none"/></svg></span><span>나들이</span></a>
+  <div th:replace="~{fragments/auth :: auth}"></div>
+</header>
+
+<div class="container">
+  <div class="page-heading"><p class="eyebrow">안내</p><h1>이용 정지</h1></div>
+  <section class="card">
+    <p class="report-done" th:if="${until == null}">이용이 정지된 상태가 아니에요.</p>
+    <th:block th:if="${until != null}">
+      <p class="report-done">이용이 정지되어 지금은 읽기만 할 수 있어요.</p>
+      <p class="field-help" th:text="${until.year > 2100} ? '관리자가 풀 때까지 정지돼요.' : ${#temporals.format(until, 'yyyy년 M월 d일 HH:mm') + '까지예요.'}">언제까지</p>
+      <p class="field-help">이유는 알림창에서 볼 수 있어요. 로그아웃과 회원 탈퇴는 할 수 있어요.</p>
+    </th:block>
+  </section>
+</div>
+</body>
+</html>

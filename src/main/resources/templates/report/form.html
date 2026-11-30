@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="ko" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>신고 - 나들이</title>
+  <link rel="stylesheet" th:href="@{/css/app.css}">
+  <link rel="stylesheet" th:href="@{/css/report.css}">
+</head>
+<body class="form-page">
+<header class="topbar">
+  <a href="/" class="logo"><span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 10.2c0 5.1-7 11-7 11s-7-5.9-7-11a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.4" fill="currentColor" stroke="none"/></svg></span><span>나들이</span></a>
+  <div th:replace="~{fragments/auth :: auth}"></div>
+</header>
+
+<div class="container">
+  <div class="page-heading"><p class="eyebrow">신고</p><h1 th:text="${subject.type.label + ' 신고'}">신고</h1></div>
+  <div class="errors" th:if="${error}"><p th:text="${error}"></p></div>
+  <form method="post" class="card" th:action="@{/reports}">
+    <input type="hidden" name="type" th:value="${subject.type.name()}">
+    <input type="hidden" name="id" th:value="${id}">
+    <p class="report-quote" th:text="${#strings.abbreviate(subject.content, 200)}">신고할 내용</p>
+    <fieldset class="report-reasons">
+      <legend>이유</legend>
+      <label th:each="r : ${reasons}"><input type="radio" name="reason" required th:value="${r.name()}"> <span th:text="${r.label}">이유</span></label>
+    </fieldset>
+    <label for="detail">설명 <span class="label-optional">(선택)</span></label>
+    <textarea id="detail" name="detail" rows="4" th:maxlength="${detailMax}" placeholder="어떤 점이 문제인지 적어 주세요" th:text="${detail}"></textarea>
+    <p class="field-help">신고한 때의 내용이 관리자에게 전달돼요. 개인 채팅은 이 메시지 하나만 전달되고, 나머지 대화는 보지 않아요. 상대에게는 누가 신고했는지 알리지 않아요.</p>
+    <button class="btn form-submit" type="submit">신고하기</button>
+  </form>
+</div>
+</body>
+</html>

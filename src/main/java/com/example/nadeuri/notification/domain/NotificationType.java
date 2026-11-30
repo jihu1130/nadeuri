@@ -21,7 +21,13 @@ public enum NotificationType {
     /** 이야기 글에 함께한 사람으로 태그됨 */
     TAGGED("🏷️"),
     /** 내 이야기 글에 댓글 */
-    COMMENTED("💬");
+    COMMENTED("💬"),
+    /** 내 신고가 처리됨 */
+    REPORT_DONE("🛡️"),
+    /** 운영 규칙 위반으로 내 글·참여한 모임이 지워짐 */
+    CONTENT_REMOVED("⚠️"),
+    /** 이용 정지 */
+    SUSPENDED("⛔");
 
     private final String emoji;
 

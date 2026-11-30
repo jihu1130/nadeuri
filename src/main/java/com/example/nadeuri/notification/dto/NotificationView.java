@@ -26,6 +26,9 @@ public record NotificationView(
             case DELETED -> "모임장이 모임을 없앴어요";
             case TAGGED -> who + "이 이야기에 나를 태그했어요";
             case COMMENTED -> who + "이 댓글을 남겼어요";
+            case REPORT_DONE -> "신고한 내용을 확인했어요";
+            case CONTENT_REMOVED -> "운영 규칙에 따라 지워졌어요";
+            case SUSPENDED -> "이용이 정지됐어요";
             case FRIEND_REQUESTED -> who + "이 친구 요청을 보냈어요";
             case FRIEND_ACCEPTED -> who + "이 친구 요청을 받아 줬어요";
         };

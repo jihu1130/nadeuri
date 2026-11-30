@@ -69,6 +69,10 @@ google:
   client-id: ${GOOGLE_CLIENT_ID:}
   client-secret: ${GOOGLE_CLIENT_SECRET:}
 
+nadeuri:
+  # 신고를 처리할 관리자: 회원 공개 UUID를 쉼표로 (프로필 주소 /users/ 뒤의 값). 비어 있으면 관리자 없음
+  admins: ${NADEURI_ADMINS:}
+
 gemini:
   # AI 도우미 (Google Gemini API, 무료 등급). Google AI Studio(aistudio.google.com) > Get API key 에서 발급.
   # 비어 있으면 도우미 버튼이 나오지 않는다. 무료 등급은 입력 내용이 구글 서비스 개선에 쓰일 수 있어 개인정보는 보내지 않는다.

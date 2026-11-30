@@ -18,6 +18,7 @@ import com.example.nadeuri.gathering.repository.GatheringRepository;
 import com.example.nadeuri.gathering.repository.ParticipantRepository;
 import com.example.nadeuri.user.domain.User;
 import com.example.nadeuri.notification.dto.NotificationChanged;
+import com.example.nadeuri.report.dto.ChatMessageRemoved;
 import com.example.nadeuri.user.domain.UserBlock;
 import com.example.nadeuri.user.repository.UserBlockRepository;
 import com.example.nadeuri.user.repository.UserRepository;
@@ -162,6 +163,32 @@ public class ChatService {
     /** 메시지를 쓴 사람을 차단한 회원들 */
     public Set<Long> blockersOfAuthor(Long gatheringId, Long messageId) {
         return blockRepository.findBlockerIds(messageIn(gatheringId, messageId).getUserId());
+    }
+
+    /**
+     * 신고하려는 메시지 (참여자만, 지운 메시지 제외).
+     * @throws NotParticipantException  참여자가 아님
+     * @throws IllegalArgumentException 없거나 지운 메시지
+     */
+    public ChatMessage readable(Long userId, Long messageId) {
+        ChatMessage m = repository.findById(messageId).filter(x -> !x.isDeleted())
+                .orElseThrow(() -> new IllegalArgumentException("메시지를 찾을 수 없어요."));
+        checkCanChat(m.getGatheringId(), userId);
+        return m;
+    }
+
+    /** 신고 처리: 메시지 지우기. 이미 지웠으면 false */
+    @Transactional
+    public boolean removeByAdmin(Long messageId) {
+        ChatMessage m = repository.findById(messageId).filter(x -> !x.isDeleted()).orElse(null);
+        if (m == null) return false;
+        Long gatheringId = m.getGatheringId();
+        m.delete();
+        revisionRepository.deleteAllByMessageId(messageId);
+        mentionRepository.deleteAllByMessageId(messageId);
+        gatheringRepository.unpinIf(gatheringId, messageId);
+        events.publishEvent(new ChatMessageRemoved(gatheringId, messageId));
+        return true;
     }
 
     /** 이 사람을 차단한 회원들 (그 사람들에게는 메시지·입력 중·알림을 보내지 않는다) */

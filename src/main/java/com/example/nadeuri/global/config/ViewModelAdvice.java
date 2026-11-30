@@ -1,6 +1,7 @@
 package com.example.nadeuri.global.config;
 
 import com.example.nadeuri.global.security.LoginUser;
+import com.example.nadeuri.report.service.AdminService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.web.csrf.CsrfToken;
@@ -13,9 +14,11 @@ public class ViewModelAdvice {
 
     private final String kakaoJsKey;
     private final boolean assistantEnabled;
+    private final AdminService adminService;
 
     public ViewModelAdvice(@Value("${kakao.javascript-key:}") String kakaoJsKey,
-                           @Value("${gemini.api-key:}") String geminiApiKey) {
+                           @Value("${gemini.api-key:}") String geminiApiKey, AdminService adminService) {
+        this.adminService = adminService;
         this.kakaoJsKey = kakaoJsKey;
         this.assistantEnabled = geminiApiKey != null && !geminiApiKey.isBlank();
     }
@@ -43,6 +46,12 @@ public class ViewModelAdvice {
     @ModelAttribute("kakaoJsKey")
     public String kakaoJsKey() {
         return kakaoJsKey;
+    }
+
+    /** 관리자면 메뉴에 "신고 관리"를 보인다 */
+    @ModelAttribute("isAdmin")
+    public boolean isAdmin(@AuthenticationPrincipal LoginUser user) {
+        return user != null && adminService.isAdmin(user.getId());
     }
 
     /** 로그인한 사용자 (로그인 안 했으면 null) — 상단바의 닉네임/로그아웃 표시용 */

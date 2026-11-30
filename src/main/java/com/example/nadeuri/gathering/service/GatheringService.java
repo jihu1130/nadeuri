@@ -12,6 +12,7 @@ import com.example.nadeuri.gathering.exception.NotHostException;
 import com.example.nadeuri.gathering.repository.GatheringRepository;
 import com.example.nadeuri.gathering.repository.ParticipantRepository;
 import com.example.nadeuri.global.util.Times;
+import com.example.nadeuri.notification.domain.NotificationType;
 import com.example.nadeuri.notification.service.NotificationService;
 import com.example.nadeuri.post.repository.PostRepository;
 import com.example.nadeuri.review.service.ReviewService;
@@ -212,10 +213,31 @@ public class GatheringService {
         deleteWithRecords(g, userId);
     }
 
+    /** 신고 처리: 모임 지우기. 모임장에게는 ReportService가, 다른 참여자에게는 여기서 알린다. 이미 없으면 false */
+    @Transactional
+    public boolean removeByAdmin(Long id) {
+        Gathering g = repository.lockById(id).orElse(null);
+        if (g == null) return false;
+        Long hostId = participantRepository.findHostId(id).orElse(null);
+        List<Long> members = participantRepository.findUserIdsByGatheringId(id);
+        String title = g.getTitle();
+        deleteWithRecords(g, hostId, List.of());
+        for (Long userId : members) {
+            if (!userId.equals(hostId)) {
+                notificationService.personal(userId, NotificationType.CONTENT_REMOVED, title, null, "참여한 모임이 지워졌어요.", null);
+            }
+        }
+        return true;
+    }
+
     private void deleteWithRecords(Gathering g, Long hostId) {
         // 끝나기 전에 없어지면 참여자에게 알린다 (탈퇴로 지워지는 경우). 참여 기록을 지우기 전에 받을 사람을 찾는다
         List<Long> toNotify = g.isEndedAt(Times.now()) ? List.of()
                 : participantRepository.findUserIdsByGatheringId(g.getId());
+        deleteWithRecords(g, hostId, toNotify);
+    }
+
+    private void deleteWithRecords(Gathering g, Long hostId, List<Long> toNotify) {
         chatMessageRepository.deleteRevisionsByGatheringId(g.getId());
         chatMessageRepository.deleteMentionsByGatheringId(g.getId());
         chatMessageRepository.deleteAllByGatheringId(g.getId());

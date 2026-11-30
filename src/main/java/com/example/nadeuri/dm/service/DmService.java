@@ -173,6 +173,25 @@ public class DmService {
         if (changed > 0) events.publishEvent(new NotificationChanged(me, null));
     }
 
+    /** 신고하려는 메시지 (그 방 사람만, 지운 메시지 제외) */
+    public DmMessage readable(Long me, Long messageId) {
+        return messages.findById(messageId).filter(m -> !m.isDeleted())
+                .filter(m -> rooms.findById(m.getRoomId()).filter(r -> r.has(me)).isPresent())
+                .orElseThrow(() -> new IllegalArgumentException("메시지를 찾을 수 없어요."));
+    }
+
+    /** 신고 처리: 메시지 지우기. 이미 지웠으면 false */
+    @Transactional
+    public boolean removeByAdmin(Long messageId) {
+        DmMessage m = messages.findById(messageId).filter(x -> !x.isDeleted()).orElse(null);
+        DmRoom r = m == null ? null : rooms.findById(m.getRoomId()).orElse(null);
+        if (r == null) return false;
+        m.delete();
+        events.publishEvent(new DmChanged(r.getPublicId(), m.getSenderId(), r.other(m.getSenderId()), "deleted",
+                view(m, publicIdOf(m.getSenderId())), null));
+        return true;
+    }
+
     /** 회원 탈퇴: 그 회원의 개인 채팅을 모두 지운다 */
     @Transactional
     public void removeAllFor(Long userId) {

@@ -57,6 +57,7 @@ class ChatWebSocketTest {
     @Autowired com.example.nadeuri.chat.service.ChatService chat;
     @Autowired com.example.nadeuri.user.service.UserBlockService blocks;
     @Autowired com.example.nadeuri.dm.service.DmService dm;
+    @Autowired com.example.nadeuri.user.repository.UserRepository userRepository;
     final ObjectMapper json = new ObjectMapper();
     final HttpClient http = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
 
@@ -461,6 +462,29 @@ class ChatWebSocketTest {
         assertThat(json.readTree(bell.messages.poll(5, TimeUnit.SECONDS)).path("message").path("mentioned").asBoolean()).isTrue();
         bellWs.close();
         hostWs.close();
+    }
+
+    @Test
+    void 이용_정지된_회원은_열어_둔_채팅에서도_보낼_수_없다() throws Exception {
+        User host = user("주최");
+        User bad = user("정지될사람");
+        Gathering g = gathering(host);
+        gatherings.join(g.getId(), bad.getId());
+        Inbox hostInbox = new Inbox(), badInbox = new Inbox();
+        WebSocketSession hostWs = connect(g.getPublicId(), sessionCookie(host), base(), hostInbox);
+        WebSocketSession badWs = connect(g.getPublicId(), sessionCookie(bad), base(), badInbox);
+        for (int i = 0; i < 50 && handler.connectionCount(g.getId()) < 2; i++) Thread.sleep(20);
+        User saved = userRepository.findById(bad.getId()).orElseThrow();
+        saved.suspendUntil(Times.now().plusDays(1));
+        userRepository.save(saved);
+
+        badWs.sendMessage(new TextMessage("{\"content\":\"안녕\"}"));
+        assertThat(badInbox.messages.poll(5, TimeUnit.SECONDS)).contains("읽기만 할 수 있어요");
+        assertThat(hostInbox.messages.poll(300, TimeUnit.MILLISECONDS)).isNull();
+        hostWs.sendMessage(new TextMessage("{\"content\":\"읽기는 돼요\"}"));
+        assertThat(badInbox.messages.poll(5, TimeUnit.SECONDS)).contains("읽기는 돼요");
+        hostWs.close();
+        badWs.close();
     }
 
     @Test

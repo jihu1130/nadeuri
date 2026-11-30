@@ -769,3 +769,5 @@ a.participant-name:hover, .review-author:hover { text-decoration: underline; }
   .hero-card-copy strong { font-size: 13px; }
   .hero-card-copy span { display: none; }
 }
+.detail-report { margin: 10px 0 0; text-align: center; }
+.profile-report { display: inline-block; margin: 6px 0 0 -7px; font-size: 12px; }

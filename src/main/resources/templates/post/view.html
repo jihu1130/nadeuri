@@ -43,6 +43,7 @@
         <form method="post" th:if="${loginUser != null and !p.sold and d.canComment}" th:action="@{/posts/{id}/inquire(id=${p.publicId})}"><button class="btn btn-sm" type="submit">판매자에게 문의</button></form>
         <a class="btn btn-sm" th:if="${loginUser == null and !p.sold}" th:href="@{/login}">로그인하고 문의하기</a>
       </th:block>
+      <a class="link-btn" th:unless="${d.mine}" th:href="@{/reports/new(type='POST',id=${p.publicId})}">신고</a>
       <form method="post" th:if="${d.taggedMe}" th:action="@{/posts/{id}/untag(id=${p.publicId})}"
             data-confirm="이 글의 태그에서 빠질까요? 글쓴이가 다시 태그할 수 없어요."><button class="link-btn" type="submit">내 태그 빼기</button></form>
       <th:block th:if="${d.mine}">
@@ -67,6 +68,7 @@
         <div class="review-body">
           <div class="review-head"><a class="review-author" th:href="@{/users/{id}(id=${c.publicId})}" th:text="${c.nickname}">닉네임</a>
             <time th:text="${#temporals.format(c.createdAt, 'M월 d일 HH:mm')}">시간</time>
+            <a class="link-btn" th:if="${loginUser != null and c.userId != loginUser.id}" th:href="@{/reports/new(type='COMMENT',id=${c.id})}">신고</a>
             <form method="post" th:if="${loginUser != null and (d.mine or c.userId == loginUser.id)}" th:action="@{/posts/{id}/comments/{c}/delete(id=${p.publicId},c=${c.id})}"
                   data-confirm="댓글을 지울까요? 되돌릴 수 없어요."><button class="link-btn danger" type="submit">지우기</button></form></div>
           <p class="post-comment" th:text="${c.content}">댓글</p>
