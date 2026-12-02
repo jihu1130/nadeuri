@@ -1,5 +1,6 @@
 package com.example.nadeuri.user.service;
 
+import com.example.nadeuri.chat.repository.ChatMessageMentionRepository;
 import com.example.nadeuri.gathering.service.GatheringService;
 import com.example.nadeuri.dm.service.DmService;
 import com.example.nadeuri.friend.service.FriendService;
@@ -40,6 +41,7 @@ public class UserService {
     private final DmService dmService;
     private final PostService postService;
     private final ReportService reportService;
+    private final ChatMessageMentionRepository mentions;
 
     /** 소셜 로그인(카카오, 구글) 성공 시: 처음이면 가입, 이미 있으면 프로필만 갱신 */
     @Transactional
@@ -92,6 +94,7 @@ public class UserService {
         gatheringService.removeAllFor(userId);
         reviewService.removeAllFor(userId);   // 남의 모임에 쓴 후기, 보내고 받은 "또 만나요"
         notificationService.removeAllFor(userId);
+        mentions.deleteAllByUserId(userId);   // 이 회원을 부른 멘션 기록
         userBlockService.removeAllFor(userId);
         reportService.forget(userId);
         postService.removeAllFor(userId);

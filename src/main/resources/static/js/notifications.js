@@ -254,8 +254,11 @@
       }
       if (data.type !== 'unread') return;
       rooms = data.rooms;
-      alerts = data.alerts;
-      alertUnread = data.alertUnread;
+      // 소식(alerts)은 연결할 때와 소식이 바뀔 때만 온다. 없으면 가진 것을 그대로 둔다
+      if (data.alerts) {
+        alerts = data.alerts;
+        alertUnread = data.alertUnread;
+      }
       render();
       if (data.message) notifyMessage(data.message);
       if (data.alert) notifyAlert(data.alert);

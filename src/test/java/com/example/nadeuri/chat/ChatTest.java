@@ -422,4 +422,21 @@ class ChatTest {
         assertThat(messages.findById(m.id())).isEmpty();
         assertThat(revisionRepository.findByMessageIdOrderByIdAsc(m.id())).isEmpty();
     }
+
+    @Test
+    void 탈퇴하면_그_회원을_부른_멘션_기록도_지운다() {
+        User host = user("주최");
+        User a = user("부를사람");
+        Gathering g = gathering(host);
+        gatherings.join(g.getId(), a.getId());
+        ChatMessageView m = chat.send(g.getId(), host.getId(), "@부를사람", List.of(a.getPublicId()));
+        assertThat(mentionRepository.count()).isPositive();
+        long before = mentionRepository.findAll().stream().filter(x -> x.getUserId().equals(a.getId())).count();
+        assertThat(before).isEqualTo(1);
+
+        gatherings.leave(g.getId(), a.getId());
+        users.withdraw(a.getId(), "abcd1234");
+        assertThat(mentionRepository.findAll()).noneMatch(x -> x.getUserId().equals(a.getId()));
+        assertThat(chat.history(g.getId(), host.getId(), null)).extracting(ChatMessageView::id).contains(m.id());
+    }
 }

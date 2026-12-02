@@ -21,4 +21,9 @@ public interface ChatMessageMentionRepository extends JpaRepository<ChatMessageM
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("DELETE FROM ChatMessageMention mm WHERE mm.messageId = :messageId")
     int deleteAllByMessageId(@Param("messageId") Long messageId);
+
+    /** 탈퇴: 이 회원을 부른 기록 */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("DELETE FROM ChatMessageMention mm WHERE mm.userId = :userId")
+    int deleteAllByUserId(@Param("userId") Long userId);
 }

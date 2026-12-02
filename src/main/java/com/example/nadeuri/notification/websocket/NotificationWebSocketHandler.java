@@ -34,8 +34,9 @@ import java.util.concurrent.RejectedExecutionException;
 /**
  * 로그인한 회원의 알림 연결: /ws/notifications (어느 화면에서든 하나, 서버 → 화면 방향만 쓴다)
  * <ul>
- *   <li>연결되면, 그리고 안 읽은 메시지가 바뀔 때마다 {"type":"unread","rooms":[UnreadRoom, ...],
- *       "alerts":[NotificationView, ...],"alertUnread":N} (alerts는 알림창 소식 최근 30개, alertUnread는 안 읽은 전체 수)</li>
+ *   <li>연결되면, 그리고 안 읽은 메시지가 바뀔 때마다 {"type":"unread","rooms":[UnreadRoom, ...]}.
+ *       연결할 때와 알림창 소식이 바뀔 때만 "alerts","alertUnread"도 함께 (채팅마다 소식을 다시 읽지 않게).
+ *       "alerts":[NotificationView, ...],"alertUnread":N (alerts는 알림창 소식 최근 30개, alertUnread는 안 읽은 전체 수)</li>
  *   <li>새 소식 때문이면 "alert":NotificationView가 함께 간다</li>
  *   <li>새 메시지 때문이면 "message":{"id","gatheringId","nickname","content","mentioned"}가 함께 간다</li>
  * </ul>
@@ -81,7 +82,8 @@ public class NotificationWebSocketHandler extends TextWebSocketHandler {
             s.add(session);
             return s;
         });
-        refresh(user.getId());
+        Long id = user.getId();
+        run(() -> push(id, unreadService.rooms(id), null, null, true));
     }
 
     @Override
@@ -149,7 +151,7 @@ public class NotificationWebSocketHandler extends TextWebSocketHandler {
     @TransactionalEventListener
     public void onNotificationChanged(NotificationChanged e) {
         run(() -> {
-            if (connections.containsKey(e.userId())) push(e.userId(), unreadService.rooms(e.userId()), null, e.newId());
+            if (connections.containsKey(e.userId())) push(e.userId(), unreadService.rooms(e.userId()), null, e.newId(), true);
         });
     }
 
@@ -184,20 +186,23 @@ public class NotificationWebSocketHandler extends TextWebSocketHandler {
     }
 
     private void push(Long userId, List<UnreadRoom> rooms, Map<String, Object> message) {
-        push(userId, rooms, message, null);
+        push(userId, rooms, message, null, false);
     }
 
-    private void push(Long userId, List<UnreadRoom> rooms, Map<String, Object> message, Long newAlertId) {
+    /** withAlerts: 알림창 소식(최근 30개, 안 읽은 수)도 담을지. 채팅 메시지마다 다시 읽지 않도록 연결할 때와 소식이 바뀔 때만 */
+    private void push(Long userId, List<UnreadRoom> rooms, Map<String, Object> message, Long newAlertId, boolean withAlerts) {
         if (!connections.containsKey(userId)) return;
         Map<String, Object> payload = new LinkedHashMap<>();
         payload.put("type", "unread");
         payload.put("rooms", rooms);
-        List<NotificationView> alerts = notificationService.latest(userId);
-        payload.put("alerts", alerts);
-        payload.put("alertUnread", notificationService.unreadCount(userId));
-        if (message != null) payload.put("message", message);
-        alerts.stream().filter(a -> a.id().equals(newAlertId) && !a.read()).findFirst()
+        if (withAlerts) {
+            List<NotificationView> alerts = notificationService.latest(userId);
+            payload.put("alerts", alerts);
+            payload.put("alertUnread", notificationService.unreadCount(userId));
+            alerts.stream().filter(a -> a.id().equals(newAlertId) && !a.read()).findFirst()
                 .ifPresent(a -> payload.put("alert", a));
+        }
+        if (message != null) payload.put("message", message);
         deliver(userId, payload);
     }
 

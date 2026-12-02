@@ -2,6 +2,7 @@ package com.example.nadeuri.notification.service;
 
 import com.example.nadeuri.chat.domain.ChatMessage;
 import com.example.nadeuri.chat.repository.ChatMessageRepository;
+import com.example.nadeuri.dm.domain.DmMessage;
 import com.example.nadeuri.dm.repository.DmMessageRepository;
 import com.example.nadeuri.dm.repository.DmRoomRepository;
 import com.example.nadeuri.gathering.domain.ActivityTag;
@@ -41,10 +42,16 @@ public class UnreadService {
 
     /** 안 읽은 개인 채팅 */
     private List<UnreadRoom> dmRooms(Long userId) {
-        return dmRoomRepository.countUnread(userId).stream()
-                .flatMap(r -> dmMessageRepository.findById((Long) r[3]).stream().map(m -> new UnreadRoom(
+        List<Object[]> rows = dmRoomRepository.countUnread(userId);
+        if (rows.isEmpty()) return List.of();
+        // 방마다 따로 찾지 않고 마지막 메시지를 한 번에 가져온다 (N+1 방지)
+        Map<Long, DmMessage> last = dmMessageRepository.findAllById(rows.stream().map(r -> (Long) r[3]).toList())
+                .stream().collect(Collectors.toMap(DmMessage::getId, Function.identity()));
+        return rows.stream()
+                .filter(r -> last.containsKey((Long) r[3]))
+                .map(r -> { DmMessage m = last.get((Long) r[3]); return new UnreadRoom(
                         (String) r[0], "/messages/" + r[0], (String) r[1], "✉️", (Long) r[2], false,
-                        ChatNotify.ALL, (Long) r[2], (String) r[1], m.getContent(), m.getCreatedAt())))
+                        ChatNotify.ALL, (Long) r[2], (String) r[1], m.getContent(), m.getCreatedAt()); })
                 .toList();
     }
 

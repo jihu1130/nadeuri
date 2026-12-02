@@ -214,4 +214,16 @@ class FriendAndDmTest {
         mvc.perform(post("/me/profile/dm").param("policy", "ANYONE").with(as(a)).with(csrf())).andExpect(redirectedUrl("/me/profile"));
         assertThat(users.get(a.getId()).getDmPolicy()).isEqualTo(DmPolicy.ANYONE);
     }
+
+    @Test
+    void 차단하면_그_사람에게서_받은_개인_소식도_지워진다() {
+        User a = user("가람"), b = user("나래"), c = user("다솜");
+        friends.request(a.getId(), id(b));
+        friends.request(c.getId(), id(b));
+        assertThat(notifications.latest(b.getId())).hasSize(2);
+
+        blocks.block(b.getId(), id(a));
+        assertThat(notifications.latest(b.getId())).extracting(n -> n.text())
+                .containsExactly("다솜님이 친구 요청을 보냈어요");
+    }
 }

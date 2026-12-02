@@ -68,6 +68,10 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
     @Query("DELETE FROM Notification n WHERE n.userId = :userId AND n.id <= :upTo")
     int deleteUpTo(@Param("userId") Long userId, @Param("upTo") Long upTo);
 
+    /** 그 사람이 보낸 개인 소식 (친구 요청, 태그, 댓글 등 모임과 상관없는 것). 모임 소식은 차단해도 남긴다 */
+    @Query("SELECT n.id FROM Notification n WHERE n.userId = :userId AND n.actorUserId = :actorId AND n.gatheringId IS NULL")
+    List<Long> findPersonalIdsFrom(@Param("userId") Long userId, @Param("actorId") Long actorId);
+
     @Modifying
     @Query("DELETE FROM Notification n WHERE n.userId = :userId")
     int deleteAllOf(@Param("userId") Long userId);

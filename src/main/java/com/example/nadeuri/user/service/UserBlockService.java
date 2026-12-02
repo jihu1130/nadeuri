@@ -1,5 +1,6 @@
 package com.example.nadeuri.user.service;
 
+import com.example.nadeuri.notification.repository.NotificationRepository;
 import com.example.nadeuri.friend.repository.FriendshipRepository;
 import com.example.nadeuri.notification.dto.NotificationChanged;
 import com.example.nadeuri.user.domain.User;
@@ -30,6 +31,7 @@ public class UserBlockService {
     private final UserBlockRepository blocks;
     private final UserRepository users;
     private final FriendshipRepository friendships;
+    private final NotificationRepository notifications;
     private final ApplicationEventPublisher events;
 
     /**
@@ -48,6 +50,9 @@ public class UserBlockService {
         if (blocks.existsById(new UserBlock.Key(userId, target.getId()))) return;
         blocks.save(new UserBlock(userId, target.getId()));
         friendships.deletePair(Math.min(userId, target.getId()), Math.max(userId, target.getId()));   // 친구·친구 요청도 끝난다
+        // 그 사람에게서 받은 개인 소식(친구 요청·태그·댓글)도 지운다. 모임 소식은 막지 않으므로 남긴다
+        List<Long> old = notifications.findPersonalIdsFrom(userId, target.getId());
+        if (!old.isEmpty()) notifications.deleteByIds(old);
         events.publishEvent(new NotificationChanged(userId, null));   // 안 읽은 수에서 그 사람 글을 뺀다
     }
 
