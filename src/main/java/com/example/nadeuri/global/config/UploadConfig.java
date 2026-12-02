@@ -33,7 +33,7 @@ public class UploadConfig implements WebMvcConfigurer {
     @Override
     public void addResourceHandlers(ResourceHandlerRegistry registry) {
         add(registry, ProfileImageStorage.URL_PREFIX, storage.directory());
-        add(registry, PostImageStorage.URL_PREFIX, postStorage.directory());
+        // 이야기 사진(/uploads/post/**)은 공개 범위를 확인해야 해서 PostPhotoController가 내보낸다
     }
 
     private static void add(ResourceHandlerRegistry registry, String prefix, Path directory) {

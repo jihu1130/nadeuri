@@ -100,6 +100,15 @@ public class PostService {
         return p;
     }
 
+    /** 이야기 사진을 볼 수 있는지. 사진이 붙은 글의 공개 범위를 그대로 따른다 */
+    @Transactional(readOnly = true)
+    public boolean canViewPhoto(Long me, String url) {
+        return photos.findFirstByUrl(url)
+                .flatMap(ph -> posts.findById(ph.getPostId()))
+                .filter(p -> canView(p, me))
+                .isPresent();
+    }
+
     private boolean canView(Post p, Long me) {
         if (p.getAuthorId().equals(me)) return true;
         if (me != null && blocks.findBlockedIds(me).contains(p.getAuthorId())) return false;

@@ -26,8 +26,9 @@ public record PostForm(
         @Min(value = 0, message = "가격은 0원부터 적어 주세요.")
         @Max(value = Post.PRICE_MAX, message = "가격은 1,000만 원까지 적을 수 있어요.") Integer price,
         TradeStatus tradeStatus,
-        List<String> tags,
-        List<Long> removePhotos
+        // 함께한 사람 태그: 모임 정원(50명)까지. 하나마다 DB를 찾으므로 끝없이 받지 않는다
+        @Size(max = 50, message = "태그는 50명까지 할 수 있어요.") List<String> tags,
+        @Size(max = 5, message = "사진은 5장까지예요.") List<Long> removePhotos
 ) {
     public static PostForm empty(PostCategory category, String gathering) {
         return new PostForm(category, PostVisibility.PUBLIC, null, null, gathering, null, null, null, null, List.of(), List.of());

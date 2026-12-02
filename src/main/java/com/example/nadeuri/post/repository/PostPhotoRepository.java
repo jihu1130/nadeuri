@@ -8,4 +8,7 @@ import java.util.List;
 public interface PostPhotoRepository extends JpaRepository<PostPhoto, Long> {
 
     List<PostPhoto> findByPostIdOrderByPositionAscIdAsc(Long postId);
+
+    /** 사진 주소로 그 사진이 붙은 글 찾기 (V22 idx_post_photo_url) */
+    java.util.Optional<PostPhoto> findFirstByUrl(String url);
 }

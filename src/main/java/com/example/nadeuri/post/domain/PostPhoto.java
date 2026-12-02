@@ -9,7 +9,9 @@ import lombok.NoArgsConstructor;
 @Entity
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-@Table(name = "post_photo", indexes = @Index(name = "idx_post_photo_post", columnList = "post_id, position"))
+@Table(name = "post_photo", indexes = {
+        @Index(name = "idx_post_photo_post", columnList = "post_id, position"),
+        @Index(name = "idx_post_photo_url", columnList = "url")})
 public class PostPhoto {
 
     @Id

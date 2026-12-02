@@ -4,6 +4,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.multipart.MultipartFile;
 
+import com.example.nadeuri.global.util.SafeImages;
 import javax.imageio.ImageIO;
 import java.awt.*;
 import java.awt.image.BufferedImage;
@@ -56,8 +57,8 @@ public class ProfileImageStorage {
         }
         BufferedImage source;
         try (InputStream in = file.getInputStream()) {
-            source = ImageIO.read(in);
-        } catch (IOException | RuntimeException e) {
+            source = SafeImages.read(in, MAX_SOURCE_PIXELS); // 가로·세로를 먼저 보고 풀어서 압축 폭탄을 막는다
+        } catch (IOException e) {
             source = null;
         }
         if (source == null) {

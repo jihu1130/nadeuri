@@ -21,7 +21,7 @@ import java.util.UUID;
 @Entity
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
-@Table(name = "users", uniqueConstraints = @UniqueConstraint(
+@Table(name = "users", indexes = @Index(name = "idx_users_nickname", columnList = "nickname"), uniqueConstraints = @UniqueConstraint(
         name = "uk_users_provider", columnNames = {"provider", "provider_id"}))
 public class User {
 
